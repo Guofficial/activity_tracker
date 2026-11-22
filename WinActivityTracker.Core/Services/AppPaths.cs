@@ -70,7 +70,13 @@ public class AppPaths
             && !string.Equals(DataDir.TrimEnd('\\'), ConfigDir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
         {
             Console.WriteLine(I18nService._("appPaths.dataDirChanged", _defaultBase, DataDir));
+            // Move the WAL/SHM and the encryption sidecar together with the
+            // database. A lone .db without its -wal loses recent commits, and
+            // without the sidecar an encrypted database cannot be opened.
             MigrateDirectory(_defaultBase, DataDir, "*.db");
+            MigrateDirectory(_defaultBase, DataDir, "*.db-wal");
+            MigrateDirectory(_defaultBase, DataDir, "*.db-shm");
+            MigrateDirectory(_defaultBase, DataDir, "*.wta-key");
         }
     }
 

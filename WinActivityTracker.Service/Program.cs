@@ -88,8 +88,13 @@ builder.Services.AddSingleton<TagService>();
 builder.Services.AddSingleton<TitleNormalizer>();
 builder.Services.AddSingleton<ProcessNameCache>();
 builder.Services.AddSingleton<IconService>();
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlite(SqliteConnectionStrings.Build(dbPath)));
+builder.Services.AddSingleton<DatabaseKeyProvider>();
+builder.Services.AddSingleton<SqliteKeyInterceptor>();
+var unlockService = new DatabaseUnlockService();
+builder.Services.AddSingleton(unlockService);
+builder.Services.AddDbContext<AppDbContext>((sp, options) =>
+    options.UseSqlite(SqliteConnectionStrings.Build(dbPath))
+           .AddInterceptors(sp.GetRequiredService<SqliteKeyInterceptor>()));
 builder.Services.AddSingleton<IdleDetector>();
 builder.Services.AddSingleton<WriteQueue>();
 builder.Services.AddSingleton<SystemPressure>();
@@ -143,16 +148,62 @@ builder.Services.AddSingleton<DashboardServer>(sp =>
 builder.Services.AddWindowsService(options => { options.ServiceName = "taskmonitor114"; });
 
 var host = builder.Build();
+unlockService.Attach(host.Services, host, dbPath);
 
 // ===== DB init =====
-await ProgramStartup.InitializeDatabase(host.Services);
+// A locked encrypted database must not start the tracker host: the Web UI
+// needs to be reachable without a key, and trackers must start from clean
+// state after the unlock (otherwise the paused interval is recorded as a
+// giant focus duration).
+var dbState = await ProgramStartup.InitializeDatabase(host.Services);
+if (dbState == DatabaseOpenState.Error)
+{
+    const string message = "数据库加密配置错误：找不到可用的密钥侧车文件，或数据库完整性检查失败。\n\n请检查 activity.db.wta-key 与控制台日志。";
+    Console.Error.WriteLine(message);
+    if (Environment.UserInteractive && !silent)
+        MessageBox.Show(message, "taskmonitor114", MessageBoxButtons.OK, MessageBoxIcon.Error);
+    return;
+}
+
+var databaseLocked = dbState is DatabaseOpenState.Locked or DatabaseOpenState.DisabledButEncrypted;
+if (databaseLocked)
+{
+    Console.WriteLine("Database is locked; trackers wait for the Web UI password.");
+}
+
+// MachineGuid is the strongest component (a random value stored outside the
+// data directory). Warn when it is missing, but keep working with the volume
+// GUID; AllowedParts in the sidecar is frozen so MachineGuid is never added
+// retroactively.
+if (dbState != DatabaseOpenState.Plaintext)
+{
+    var identity = DatabaseEncryption.ReadMachineIdentity();
+    if (!identity.HasAny)
+    {
+        const string message = "无法读取 MachineGuid 和系统卷 GUID。\n\n数据库仍会正常工作，但每次启动都可能需要输入密码。";
+        Console.Error.WriteLine(message);
+        if (Environment.UserInteractive && !silent)
+            MessageBox.Show(message, "taskmonitor114", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    }
+    else if (identity.MachineGuid == null)
+    {
+        const string message = "无法读取 MachineGuid，当前只能使用系统卷 GUID 作为机器标识。\n\n数据库仍会正常工作，但机器标识变化时需要输入密码。";
+        Console.Error.WriteLine(message);
+        if (Environment.UserInteractive && !silent)
+            MessageBox.Show(message, "taskmonitor114", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    }
+}
 
 // ===== Process cache init =====
 var processCache = host.Services.GetRequiredService<ProcessNameCache>();
 processCache.RefreshAll();
 
-// ===== Start trackers =====
-await host.StartAsync();
+// ===== Start trackers (unless the database is locked) =====
+if (!databaseLocked)
+{
+    await host.StartAsync();
+    unlockService.MarkHostStarted();
+}
 
 var dashboard = host.Services.GetRequiredService<DashboardServer>();
 

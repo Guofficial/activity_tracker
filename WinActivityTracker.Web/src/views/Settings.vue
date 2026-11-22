@@ -332,6 +332,9 @@
           <p id="database-compression-restart" class="help-text">{{ t('settings.database.compressionRestart') }}</p>
           <div class="divider"></div>
 
+          <DatabaseEncryptionCard />
+          <div class="divider"></div>
+
           <h3 class="section-title">{{ t('settings.database.dataRetention') }}</h3>
           <div class="input-field">
             <label>
@@ -461,6 +464,7 @@
 import { useActivityDay } from '../composables/useActivityDay.js'
 import UiNotice from '../components/UiNotice.vue'
 import LegacyDatabaseImport from '../components/LegacyDatabaseImport.vue'
+import DatabaseEncryptionCard from '../components/DatabaseEncryptionCard.vue'
 import { useSelectionFrame } from '../composables/useSelectionFrame.js'
 import { ref, inject, onMounted, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'

@@ -126,22 +126,61 @@ internal static class ProgramStartup
     /// <summary>
     /// Ensures the database is created, WAL mode is enabled, and schema is migrated.
     /// </summary>
-    public static async Task InitializeDatabase(IServiceProvider services)
+    public static async Task<DatabaseOpenState> InitializeDatabase(IServiceProvider services)
     {
         using var scope = services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        // Standalone schema migration callers may omit SettingsService.
-        var compressionEnabled = scope.ServiceProvider.GetService<SettingsService>()?
-            .Settings.DatabaseCompressionEnabled ?? new Core.Models.TrackerSettings().DatabaseCompressionEnabled;
-        var compression = DatabaseCompression.TryConfigure(db.Database.GetConnectionString()!,
-            compressionEnabled && DatabaseCompression.IsEnabledByDefault(
-                Environment.GetEnvironmentVariable(DatabaseCompression.EnvironmentVariable)));
-        if (compression.Enabled is bool compressed)
-            Console.WriteLine("Database transparent compression: {0}{1}.",
-                compressed ? "enabled" : "disabled", compression.Changed ? " (converted)" : "");
+        // Standalone schema migration callers may omit SettingsService/encryption.
+        var settings = scope.ServiceProvider.GetService<SettingsService>();
+        var keys = scope.ServiceProvider.GetService<DatabaseKeyProvider>();
+        var connectionString = db.Database.GetConnectionString()!;
+
+        // Encryption must be resolved before the first SQLite connection opens.
+        // Prepare() may migrate a plaintext file in place or load the key.
+        var encryptionEnabled = settings?.Settings.DatabaseEncryptionEnabled
+            ?? new Core.Models.TrackerSettings().DatabaseEncryptionEnabled;
+        if (keys != null)
+        {
+            var state = DatabaseEncryptionBootstrap.Prepare(
+                new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(connectionString).DataSource,
+                encryptionEnabled, keys,
+                warn: Console.WriteLine,
+                error: Console.Error.WriteLine);
+
+            if (state is DatabaseOpenState.Locked
+                or DatabaseOpenState.DisabledButEncrypted
+                or DatabaseOpenState.Error)
+            {
+                return state;
+            }
+        }
+
+        if (keys?.IsEncryptionEnabled == true)
+        {
+            // NTFS compression is pointless on ciphertext and would make every
+            // 4 KiB write hit a failed compressor. Decompress once on enable.
+            var decompressed = DatabaseCompression.TryConfigure(connectionString, enabled: false);
+            if (decompressed.Enabled is bool state)
+                Console.WriteLine("Database compression disabled for encryption{0}.",
+                    decompressed.Changed ? " (converted)" : "");
+            else
+                Console.Error.WriteLine("Database compression unavailable: {0}", decompressed.Reason);
+        }
         else
-            Console.Error.WriteLine("Database compression unavailable; continuing with SQLite: {0}",
-                compression.Reason);
+        {
+            var compressionEnabled = settings?.Settings.DatabaseCompressionEnabled
+                ?? new Core.Models.TrackerSettings().DatabaseCompressionEnabled;
+            var compression = DatabaseCompression.TryConfigure(connectionString,
+                compressionEnabled && DatabaseCompression.IsEnabledByDefault(
+                    Environment.GetEnvironmentVariable(DatabaseCompression.EnvironmentVariable)));
+            if (compression.Enabled is bool compressed)
+                Console.WriteLine("Database transparent compression: {0}{1}.",
+                    compressed ? "enabled" : "disabled", compression.Changed ? " (converted)" : "");
+            else
+                Console.Error.WriteLine("Database compression unavailable; continuing with SQLite: {0}",
+                    compression.Reason);
+        }
+
         await db.Database.EnsureCreatedAsync();
         await EnsureMissingTables(db);
         await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL;PRAGMA cache_size=-2000");
@@ -181,6 +220,10 @@ internal static class ProgramStartup
         // Bound the retained physical WAL after maintenance/repair bursts.
         await SqliteMaintenance.TryTruncateWalAsync(db);
         await db.Database.ExecuteSqlRawAsync("PRAGMA wal_autocheckpoint=1000");
+
+        return keys?.IsEncryptionEnabled == true
+            ? DatabaseOpenState.Unlocked
+            : DatabaseOpenState.Plaintext;
     }
 
     /// <summary>

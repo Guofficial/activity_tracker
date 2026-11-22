@@ -51,6 +51,13 @@ public class TrackerSettings
     // NTFS transparent compression of the main SQLite file. Applied at startup.
     public bool DatabaseCompressionEnabled { get; set; } = true;
 
+    // Page-level database encryption (SQLite3MC, SQLCipher-compatible mode).
+    // Turning this on requires a restart; the next startup migrates the plaintext
+    // database in place. The key is wrapped by this machine's identity and by the
+    // password set when encryption was enabled. Encryption and NTFS compression
+    // are mutually exclusive.
+    public bool DatabaseEncryptionEnabled { get; set; }
+
     // Reserved: when true, cleanup runs automatically on a daily schedule. Not yet wired.
     public bool AutoCleanup { get; set; } = true;
 

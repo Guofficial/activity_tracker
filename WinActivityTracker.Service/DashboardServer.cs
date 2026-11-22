@@ -73,6 +73,15 @@ public class DashboardServer
             builder.Services.AddSingleton(_services.GetRequiredService<TimeAnomalyService>());
             builder.Services.AddSingleton(_services.GetRequiredService<NtpSyncService>());
             builder.Services.AddSingleton(_services.GetRequiredService<TimeOffsetApplyService>());
+            // Shared encryption state: the same provider/interceptor/unlock
+            // service as the tracker host.
+            // Test hosts build DashboardServer without the tracker host's
+            // encryption services; fall back to a disabled provider.
+            var sharedKeys = _services.GetService<DatabaseKeyProvider>() ?? new DatabaseKeyProvider();
+            var keyInterceptor = _services.GetService<SqliteKeyInterceptor>() ?? new SqliteKeyInterceptor(sharedKeys);
+            builder.Services.AddSingleton(sharedKeys);
+            builder.Services.AddSingleton(keyInterceptor);
+            builder.Services.AddSingleton(_services.GetService<DatabaseUnlockService>() ?? new DatabaseUnlockService());
 
             builder.Services.ConfigureHttpJsonOptions(o =>
             {
@@ -87,8 +96,9 @@ public class DashboardServer
                 o.AddServerHeader = false;
             });
 
-            builder.Services.AddDbContext<AppDbContext>(options =>
-                options.UseSqlite(SqliteConnectionStrings.Build(_dbPath)));
+            builder.Services.AddDbContext<AppDbContext>((sp, options) =>
+                options.UseSqlite(SqliteConnectionStrings.Build(_dbPath))
+                       .AddInterceptors(sp.GetRequiredService<SqliteKeyInterceptor>()));
 
             builder.Services.AddCors(c => c.AddDefaultPolicy(p =>
                 p.WithOrigins($"http://localhost:{_port}", "http://localhost:5000")
@@ -116,6 +126,23 @@ public class DashboardServer
             });
             app.UseCors();
 
+            // While the database is locked, only the encryption endpoints are
+            // reachable. Static files still load so the SPA can show the unlock
+            // dialog instead of a connection error.
+            var encryptionKeys = app.Services.GetRequiredService<DatabaseKeyProvider>();
+            app.Use(async (context, next) =>
+            {
+                if (encryptionKeys.IsLocked
+                    && context.Request.Path.StartsWithSegments("/api")
+                    && !context.Request.Path.StartsWithSegments("/api/encryption"))
+                {
+                    context.Response.StatusCode = StatusCodes.Status423Locked;
+                    await context.Response.WriteAsJsonAsync(new { code = "databaseLocked" });
+                    return;
+                }
+                await next();
+            });
+
             // SPA static files
             var webRoot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
             var serveSpa = Directory.Exists(webRoot);
@@ -134,6 +161,7 @@ public class DashboardServer
             app.MapTagEndpoints();
             app.MapIconEndpoints();
             app.MapTimeAnomalyEndpoints();
+            app.MapEncryptionEndpoints();
 
             if (serveSpa && fp != null)
                 app.MapFallbackToFile("index.html", new StaticFileOptions { FileProvider = fp });

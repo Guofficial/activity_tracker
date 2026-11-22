@@ -18,11 +18,24 @@
          2.2.0. Default net10.0-windows10.0.19041.0 projection ships WinRT.Runtime
          2.1.0 → CS1705. Pin 10.0.26100.84 (ships 2.2.0); see cache/toast-spike/RESULT.md. -->
     <WindowsSdkPackageVersion>10.0.26100.84</WindowsSdkPackageVersion>
+    <!-- publish.ps1 already appends the commit to InformationalVersion.
+         Do not let the SDK append SourceRevisionId a second time. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="WinActivityTracker.Tests" />
   </ItemGroup>
+
+  <!-- Publish-time git commit (publish.ps1 passes SourceRevisionId).
+       Visible in the EXE's Product version and readable via reflection. -->
+  <ItemGroup Condition="'$(SourceRevisionId)' != ''">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>GitCommit</_Parameter1>
+      <_Parameter2>$(SourceRevisionId)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
 
   <PropertyGroup>
     <!-- Required for NotifyIcon, ContextMenuStrip, and StatusWindow -->

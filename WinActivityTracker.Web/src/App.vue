@@ -47,6 +47,8 @@
         </router-view>
       </div>
     </main>
+
+    <DatabaseUnlock />
   </div>
 </template>
 
@@ -57,6 +59,7 @@ import { useSelectionFrame } from './composables/useSelectionFrame.js'
 import { useRoute } from 'vue-router'
 import { watch, onMounted, onBeforeUnmount, nextTick, ref, computed } from 'vue'
 import PageTransition from './components/PageTransition.vue'
+import DatabaseUnlock from './components/DatabaseUnlock.vue'
 import { Sun, Moon } from '@lucide/vue'
 import timerIconRaw from './ico/timer.svg?raw'
 import settingsIconRaw from './ico/settings.svg?raw'

@@ -11,6 +11,7 @@ export const thirdPartyResources = [
   { name: 'Entity Framework Core', license: 'MIT', url: 'https://learn.microsoft.com/ef/core/' },
   { name: 'Windows Services Hosting', license: 'MIT', url: 'https://www.nuget.org/packages/Microsoft.Extensions.Hosting.WindowsServices' },
   { name: 'SQLite', license: 'Public Domain', url: 'https://sqlite.org/' },
+  { name: 'SQLite3 Multiple Ciphers', license: 'MIT', url: 'https://utelle.github.io/SQLite3MultipleCiphers/' },
   { name: 'SQLitePCLRaw', license: 'MIT', url: 'https://github.com/ericsink/SQLitePCL.raw' },
   { name: 'CommunityToolkit Notifications', license: 'MIT', url: 'https://github.com/CommunityToolkit/Labs-Windows' },
   { name: 'Ubuntu Font Family', license: 'Ubuntu Font Licence 1.0', url: 'https://design.ubuntu.com/font' },

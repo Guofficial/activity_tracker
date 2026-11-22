@@ -41,15 +41,18 @@ internal static class LegacyDatabaseImport
             "typeof(ProcessId) = 'integer' AND ProcessId BETWEEN 0 AND 2147483647"),
     ];
 
-    public static Task<IResult> PreviewAsync(HttpContext context, AppDbContext db, ILoggerFactory logs)
-        => HandleAsync(context, db, logs, expectedHash: null);
+    public static Task<IResult> PreviewAsync(HttpContext context, AppDbContext db, ILoggerFactory logs,
+        DatabaseKeyProvider keys)
+        => HandleAsync(context, db, logs, expectedHash: null, keys);
 
-    public static Task<IResult> ImportAsync(HttpContext context, AppDbContext db, ILoggerFactory logs, string sha256)
+    public static Task<IResult> ImportAsync(HttpContext context, AppDbContext db, ILoggerFactory logs,
+        DatabaseKeyProvider keys, string sha256)
         => sha256.Length == 64 && sha256.All(Uri.IsHexDigit)
-            ? HandleAsync(context, db, logs, sha256)
+            ? HandleAsync(context, db, logs, sha256, keys)
             : Task.FromResult(Results.BadRequest(new { code = "fileChanged" }));
 
-    private static async Task<IResult> HandleAsync(HttpContext context, AppDbContext db, ILoggerFactory logs, string? expectedHash)
+    private static async Task<IResult> HandleAsync(HttpContext context, AppDbContext db, ILoggerFactory logs,
+        string? expectedHash, DatabaseKeyProvider keys)
     {
         var ct = context.RequestAborted;
         if (context.Request.ContentLength is > MaxBytes)
@@ -66,7 +69,8 @@ internal static class LegacyDatabaseImport
             if (expectedHash != null && !hash.Equals(expectedHash, StringComparison.OrdinalIgnoreCase))
                 return Results.Conflict(new { code = "fileChanged" });
 
-            var result = Merge(db.Database.GetConnectionString()!, upload, expectedHash != null, ct);
+            var result = Merge(db.Database.GetConnectionString()!, upload, expectedHash != null, ct,
+                keys.IsEncryptionEnabled ? keys.Key : null);
             return Results.Ok(new { sha256 = hash, tables = result });
         }
         catch (ImportException ex) { return Results.BadRequest(new { code = ex.Message }); }
@@ -113,7 +117,8 @@ internal static class LegacyDatabaseImport
         return Convert.ToHexString(hash.GetHashAndReset());
     }
 
-    internal static IReadOnlyList<TablePreview> Merge(string targetConnectionString, string sourceFile, bool import, CancellationToken ct)
+    internal static IReadOnlyList<TablePreview> Merge(string targetConnectionString, string sourceFile, bool import,
+        CancellationToken ct, byte[]? targetKey = null)
     {
         var settings = new SqliteConnectionStringBuilder(targetConnectionString)
         {
@@ -126,9 +131,13 @@ internal static class LegacyDatabaseImport
             settings.DataSource = new Uri(Path.GetFullPath(settings.DataSource)).AbsoluteUri;
         using var db = new SqliteConnection(settings.ToString());
         db.Open();
+        if (targetKey != null)
+            Execute(db, DatabaseEncryption.ConnectionPragmas(targetKey));
         db.CreateFunction<string?, string?>("import_utc", NormalizeTimestamp, isDeterministic: true);
         Execute(db, "PRAGMA trusted_schema=OFF");
-        using (var attach = Command(db, "ATTACH DATABASE $source AS legacy"))
+        // The attached legacy database is a plaintext SQLite file. KEY '' tells
+        // SQLite3MC not to apply the target's cipher/key to the attachment.
+        using (var attach = Command(db, "ATTACH DATABASE $source AS legacy KEY ''"))
         {
             attach.Parameters.AddWithValue("$source", new Uri(Path.GetFullPath(sourceFile)).AbsoluteUri + "?mode=ro&immutable=1");
             attach.ExecuteNonQuery();

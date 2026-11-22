@@ -463,3 +463,97 @@ html.dark-mode {
     scroll-behavior: auto !important;
   }
 }
+
+
+// ===== Database encryption dialogs (unlock prompt + settings) =====
+.enc-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--text-color) 45%, transparent);
+}
+
+.enc-modal {
+  width: min(480px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+  background: var(--surface-card, #FFFFFF);
+  color: var(--text-color);
+  border: 3px solid color-mix(in srgb, var(--text-color) 80%, transparent);
+  box-shadow: 6px 6px 0 color-mix(in srgb, var(--primary-color) 70%, transparent);
+  padding: 24px;
+
+  .enc-title {
+    font-size: 1.25rem;
+    margin-bottom: 10px;
+  }
+
+  .help-text {
+    font-size: 0.9rem;
+    opacity: 0.8;
+    margin-top: 6px;
+  }
+
+  .memphis-text-input {
+    width: 100%;
+    margin-top: 10px;
+  }
+
+  .button-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  .enc-label {
+    display: block;
+    margin-top: 12px;
+    font-weight: 600;
+  }
+
+  .enc-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+    font-size: 0.9rem;
+  }
+
+  .enc-error {
+    color: #C62828;
+    font-size: 0.9rem;
+    margin-top: 8px;
+  }
+
+  .enc-submit {
+    width: 100%;
+    margin-top: 16px;
+    padding: 10px 16px;
+    border: 3px solid var(--text-color);
+    background: var(--text-color);
+    color: var(--surface-card, #FFFFFF);
+    font-weight: 700;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  }
+
+  .enc-recovery-code {
+    margin-top: 10px;
+    padding: 12px;
+    border: 2px dashed color-mix(in srgb, var(--text-color) 60%, transparent);
+    font-family: 'Ubuntu Mono', 'Consolas', monospace;
+    font-size: 1.05rem;
+    letter-spacing: 1px;
+    word-break: break-all;
+    user-select: all;
+  }
+}

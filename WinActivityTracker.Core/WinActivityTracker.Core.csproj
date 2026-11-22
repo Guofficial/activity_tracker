@@ -4,6 +4,9 @@
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- publish.ps1 appends the commit once (Service exe); do not duplicate it
+         in Core's informational version when building all projects. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -19,7 +22,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.8" />
+    <!-- .Core: do not pull SQLitePCLRaw.bundle_e_sqlite3. The encryption provider is
+         SQLite3MC.PCLRaw.bundle below (SQLite 3.54.1 + SQLite3 Multiple Ciphers 2.7.1).
+         Using the non-Core package would bring a second SQLitePCL bundle and conflict. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite.Core" Version="10.0.8" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.8" />
 
     <PackageReference Include="System.Diagnostics.EventLog" Version="10.0.9" />
@@ -27,11 +33,12 @@
     <PackageReference Include="System.Management" Version="10.0.9" />
   </ItemGroup>
 
-  <!-- Override transitive SQLitePCLRaw 2.1.11 (vulnerable: CVE-2025-6965 / GHSA-2m69-gcr7-jv3q,
-       SQLite < 3.50.2 memory corruption) with the patched 3.0.3 bundle which
-       ships SQLite 3.50.3. EF Core 10.0.8 pulls in 2.1.11 by default. -->
+  <!-- Encrypted SQLite provider. SQLitePCLRaw.bundle_e_sqlcipher 2.1.11 ships
+       SQLCipher 4.5.2 / SQLite 3.39.2 (2022) and would reintroduce CVE-2025-6965 /
+       GHSA-2m69-gcr7-jv3q (SQLite < 3.50.2). SQLite3MC 2.7.1 provides the same
+       page-level encryption (SQLCipher-compatible mode available) on SQLite 3.54.1. -->
   <ItemGroup>
-    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.3" />
+    <PackageReference Include="SQLite3MC.PCLRaw.bundle" Version="2.7.1" />
   </ItemGroup>
 
 </Project>
