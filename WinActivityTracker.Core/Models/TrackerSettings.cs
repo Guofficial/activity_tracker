@@ -1,7 +1,8 @@
 // Runtime configuration persisted to settings.json in the ConfigDir (default
 // %LOCALAPPDATA%\WinActivityTracker\, overridable via registry or Web UI).
 // Trackers read from SettingsService.Settings on each poll cycle, so changes via
-// PUT /api/settings take effect immediately without restart.
+// PUT /api/settings take effect immediately, except startup-only settings such
+// as ApiPort and DatabaseCompressionEnabled, which require a restart.
 // Minimum values are enforced by SettingsService.Update() to prevent accidental 0-interval loops.
 // Smart-merge on startup: new properties get defaults, existing values preserved.
 namespace WinActivityTracker.Core.Models;
@@ -46,6 +47,9 @@ public class TrackerSettings
 
     // /api/db/cleanup deletes records older than this (days). Also used as default for the ?days= parameter.
     public int DataRetentionDays { get; set; } = 365;
+
+    // NTFS transparent compression of the main SQLite file. Applied at startup.
+    public bool DatabaseCompressionEnabled { get; set; } = true;
 
     // Reserved: when true, cleanup runs automatically on a daily schedule. Not yet wired.
     public bool AutoCleanup { get; set; } = true;

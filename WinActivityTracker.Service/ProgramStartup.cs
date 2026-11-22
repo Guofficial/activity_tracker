@@ -130,6 +130,18 @@ internal static class ProgramStartup
     {
         using var scope = services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        // Standalone schema migration callers may omit SettingsService.
+        var compressionEnabled = scope.ServiceProvider.GetService<SettingsService>()?
+            .Settings.DatabaseCompressionEnabled ?? new Core.Models.TrackerSettings().DatabaseCompressionEnabled;
+        var compression = DatabaseCompression.TryConfigure(db.Database.GetConnectionString()!,
+            compressionEnabled && DatabaseCompression.IsEnabledByDefault(
+                Environment.GetEnvironmentVariable(DatabaseCompression.EnvironmentVariable)));
+        if (compression.Enabled is bool compressed)
+            Console.WriteLine("Database transparent compression: {0}{1}.",
+                compressed ? "enabled" : "disabled", compression.Changed ? " (converted)" : "");
+        else
+            Console.Error.WriteLine("Database compression unavailable; continuing with SQLite: {0}",
+                compression.Reason);
         await db.Database.EnsureCreatedAsync();
         await EnsureMissingTables(db);
         await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL;PRAGMA cache_size=-2000");

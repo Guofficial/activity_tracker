@@ -310,6 +310,28 @@
       <!-- Database Tab -->
       <TabPanel value="database">
         <MemphisCard>
+          <div class="checkbox-item">
+            <button
+              id="database-compression"
+              type="button"
+              role="switch"
+              class="icon-toggle"
+              :class="{ on: form.databaseCompressionEnabled }"
+              :aria-checked="form.databaseCompressionEnabled"
+              :aria-label="t('settings.database.compression')"
+              aria-describedby="database-compression-help database-compression-restart"
+              :disabled="!loaded || saving"
+              @click="form.databaseCompressionEnabled = !form.databaseCompressionEnabled"
+            >
+              <Check v-if="form.databaseCompressionEnabled" :size="18" />
+              <X v-else :size="18" />
+            </button>
+            <label for="database-compression">{{ t('settings.database.compression') }}</label>
+          </div>
+          <p id="database-compression-help" class="help-text">{{ t('settings.database.compressionHelp') }}</p>
+          <p id="database-compression-restart" class="help-text">{{ t('settings.database.compressionRestart') }}</p>
+          <div class="divider"></div>
+
           <h3 class="section-title">{{ t('settings.database.dataRetention') }}</h3>
           <div class="input-field">
             <label>

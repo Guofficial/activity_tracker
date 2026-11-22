@@ -61,6 +61,10 @@ public class SettingsService
             "// ===== 数据库 =====",
             "// 数据库的默认保留天数。最小 1，默认 365。"
         },
+        ["DatabaseCompressionEnabled"] = new[] {
+            "// 数据库压缩，默认 true，保存后重启程序生效。",
+            "// 使用了 NTFS 的透明压缩特性，查看“占用空间”以得知实际占用空间。"
+        },
         ["ApiPort"] = new[] {
             "// ===== 服务器 =====",
             "// API 和 Web UI 的监听端口。修改后需重启生效。默认 32579。"
