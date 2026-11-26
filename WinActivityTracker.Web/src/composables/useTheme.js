@@ -102,9 +102,43 @@ function applyTheme() {
     'focus-ring': theme.isDark ? '#91BFFF' : '#234F9D',
     'on-primary': foreground(root.style.getPropertyValue('--primary-color')),
     'on-secondary': foreground(root.style.getPropertyValue('--secondary-color')),
+    // Decorative palette colors are often too light to be used as text
+    // (#F4A261 on white is 2:1). `primary-ink` keeps the hue but is pulled
+    // toward the text color until it reaches 4.5:1 on cards.
+    'primary-ink': readableInk(
+      root.style.getPropertyValue('--primary-color').trim(),
+      theme.colors['surface-card'],
+      theme.colors['text-color'],
+    ),
   }
   for (const [key, value] of Object.entries(tokens)) root.style.setProperty(`--${key}`, value)
 
+}
+
+function parseHex(color) {
+  return /^#[0-9a-f]{6}$/i.test(color || '') ? [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16)) : null
+}
+
+function luminance(rgb) {
+  return rgb.map(v => v / 255)
+    .map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4)
+    .reduce((a, x, i) => a + x * [.2126, .7152, .0722][i], 0)
+}
+
+function contrastRatio(a, b) {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  return (hi + .05) / (lo + .05)
+}
+
+function readableInk(color, background, ink) {
+  const fg = parseHex(color), bg = parseHex(background), target = parseHex(ink)
+  if (!fg || !bg || !target) return color || ink
+  for (let step = 0; step <= 20; step++) {
+    const t = step / 20
+    const mixed = fg.map((v, i) => Math.round(v + (target[i] - v) * t))
+    if (contrastRatio(mixed, bg) >= 4.5) return `#${mixed.map(v => v.toString(16).padStart(2, '0')).join('')}`
+  }
+  return ink
 }
 
 function foreground(color) {

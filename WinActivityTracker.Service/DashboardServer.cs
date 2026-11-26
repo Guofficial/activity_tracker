@@ -126,15 +126,16 @@ public class DashboardServer
             });
             app.UseCors();
 
-            // While the database is locked, only the encryption endpoints are
-            // reachable. Static files still load so the SPA can show the unlock
-            // dialog instead of a connection error.
+            // While the database is locked, only the encryption and version
+            // endpoints are reachable. Static files still load so the SPA can
+            // show the unlock dialog instead of a connection error.
             var encryptionKeys = app.Services.GetRequiredService<DatabaseKeyProvider>();
             app.Use(async (context, next) =>
             {
                 if (encryptionKeys.IsLocked
                     && context.Request.Path.StartsWithSegments("/api")
-                    && !context.Request.Path.StartsWithSegments("/api/encryption"))
+                    && !context.Request.Path.StartsWithSegments("/api/encryption")
+                    && !context.Request.Path.StartsWithSegments("/api/version"))
                 {
                     context.Response.StatusCode = StatusCodes.Status423Locked;
                     await context.Response.WriteAsJsonAsync(new { code = "databaseLocked" });

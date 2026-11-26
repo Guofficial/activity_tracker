@@ -11,6 +11,7 @@ public static class AdminEndpoints
     public static void MapAdminEndpoints(this WebApplication app)
     {
         app.MapGet("/api/status", GetStatus);
+        app.MapGet("/api/version", GetVersion);
         app.MapGet("/api/settings", GetSettings);
         app.MapPut("/api/settings", PutSettings);
         app.MapGet("/api/paths", GetPaths);
@@ -30,6 +31,18 @@ public static class AdminEndpoints
             trackingEnabled = settings.Settings.TrackingEnabled,
             timestamp = DateTime.UtcNow
         });
+
+    private static IResult GetVersion()
+    {
+        var info = AppVersionInfo.Current;
+        return Results.Ok(new
+        {
+            version = info.Version,
+            informationalVersion = info.InformationalVersion,
+            gitCommit = info.GitCommit,
+            dirty = info.Dirty
+        });
+    }
 
     private static IResult GetSettings(SettingsService settings) =>
         Results.Ok(settings.Settings);
