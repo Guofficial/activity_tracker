@@ -1,597 +1,506 @@
 <template>
-  <div class="time-range-picker">
-    <!-- Duration: scrollable value + static i18n unit label -->
-    <div class="duration-display" ref="durationEl" :class="{ 'easter-egg': !isValid }">
-      <TimeWheel
-        v-model="durationNum"
-        :items="durationNumOptions"
-        frameless
-        auto-width
-        :disabled="disabled"
-        class="duration-value-wheel"
-        @carry="(d) => carryDuration(d)"
-      />
-      <span class="duration-unit-label">{{ durationUnitLabel }}</span>
-    </div>
+  <div class="time-range-picker" :class="{ disabled }">
+    <button
+      ref="triggerRef"
+      type="button"
+      class="range-trigger-btn"
+      :class="{ open }"
+      :disabled="disabled"
+      :aria-expanded="open"
+      aria-haspopup="dialog"
+      :aria-label="t('datePicker.selectRange')"
+      @click="toggle"
+    >
+      <Calendar :size="15" class="trigger-icon" aria-hidden="true" />
+      <span class="trigger-label">{{ triggerLabel }}</span>
+      <ChevronDown :size="15" class="trigger-chevron" :class="{ open }" aria-hidden="true" />
+    </button>
 
-    <!-- Arrow + wheels row -->
-    <div class="picker-row">
-      <!-- Start time wheels (left of arrow) -->
-      <div class="wheels-row">
-        <TimeWheel v-model="startYear"   :items="startYearOptions"   wide :disabled="disabled" :label="t('common.year')"    @carry="(d) => carry('start','year',d)" />
-        <TimeWheel v-model="startMonth"  :items="startMonthOptions"       :disabled="disabled" :label="t('common.month')"   @carry="(d) => carry('start','month',d)" />
-        <TimeWheel v-model="startDay"    :items="startDayOptions"         :disabled="disabled" :label="t('common.day')"     @carry="(d) => carry('start','day',d)" />
-        <TimeWheel v-model="startHour"   :items="startHourOptions"        :disabled="disabled" :label="t('common.hour')"    @carry="(d) => carry('start','hour',d)" />
-        <TimeWheel v-model="startMinute" :items="startMinuteOptions"      :disabled="disabled" :label="t('common.minute')"  @carry="(d) => carry('start','minute',d)" />
-      </div>
+    <div class="range-bar-divider" aria-hidden="true"></div>
 
-      <!-- Arrow: width follows duration text width, animated.
-           Width is placed on the wrapper so flex layout smoothly
-           repositions the adjacent wheels during the transition. -->
-      <div class="arrow-wrap" :style="{ width: arrowWidth + 'px' }">
-        <svg class="arrow-h arrow-svg" width="100%" height="20" :viewBox="`0 0 ${Math.max(48, arrowWidth)} 20`">
-          <line :x1="2" y1="10" :x2="Math.max(48, arrowWidth) - 14" y2="10" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
-          <polyline :points="`${Math.max(48, arrowWidth) - 14},3 ${Math.max(48, arrowWidth) - 2},10 ${Math.max(48, arrowWidth) - 14},17`" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        <svg class="arrow-v arrow-svg" :height="arrowWidth" width="20" :viewBox="`0 0 20 ${Math.max(48, arrowWidth)}`">
-          <line x1="10" :y1="2" x2="10" :y2="Math.max(48, arrowWidth) - 14" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
-          <polyline :points="`3,${Math.max(48, arrowWidth) - 14} 10,${Math.max(48, arrowWidth) - 2} 17,${Math.max(48, arrowWidth) - 14}`" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-      </div>
+    <button
+      type="button"
+      class="range-readout"
+      :disabled="disabled"
+      @click="toggle"
+    >
+      <span class="readout-ts">{{ formatDateTime(committedStart) }}</span>
+      <span class="readout-sep" aria-hidden="true">→</span>
+      <span class="readout-ts">{{ formatDateTime(committedEnd) }}</span>
+      <span class="readout-duration">{{ durationSummary }}</span>
+    </button>
 
-      <!-- End time wheels (right of arrow) -->
-      <div class="wheels-row">
-        <TimeWheel v-model="endYear"   :items="endYearOptions"   wide :disabled="disabled" :label="t('common.year')"    @carry="(d) => carry('end','year',d)" />
-        <TimeWheel v-model="endMonth"  :items="endMonthOptions"       :disabled="disabled" :label="t('common.month')"   @carry="(d) => carry('end','month',d)" />
-        <TimeWheel v-model="endDay"    :items="endDayOptions"         :disabled="disabled" :label="t('common.day')"     @carry="(d) => carry('end','day',d)" />
-        <TimeWheel v-model="endHour"   :items="endHourOptions"        :disabled="disabled" :label="t('common.hour')"    @carry="(d) => carry('end','hour',d)" />
-        <TimeWheel v-model="endMinute" :items="endMinuteOptions"      :disabled="disabled" :label="t('common.minute')"  @carry="(d) => carry('end','minute',d)" />
-      </div>
-    </div>
+    <Teleport to="body">
+      <Transition name="picker-pop">
+        <div
+          v-if="open"
+          ref="popoverRef"
+          class="time-range-popover"
+          :style="popoverStyle"
+          role="dialog"
+          :aria-label="t('datePicker.selectRange')"
+        >
+          <!-- Row 1: quick presets -->
+          <div class="preset-strip" role="group" :aria-label="t('datePicker.selectRange')">
+            <button
+              v-for="preset in presets"
+              :key="preset.key"
+              type="button"
+              class="preset-chip"
+              :class="{ active: draftPreset === preset.key }"
+              @click="applyPreset(preset.key)"
+            >
+              {{ preset.label }}
+            </button>
+          </div>
+
+          <!-- Row 2: left date/time inputs + right monthly calendar -->
+          <div class="popover-body">
+            <div class="popover-left">
+              <div class="left-caption">{{ t('datePicker.supportsDateTime') }}</div>
+
+              <div
+                class="endpoint-card"
+                :class="{ active: activeField === 'start' }"
+                @click="activeField = 'start'"
+              >
+                <span class="endpoint-label">{{ t('datePicker.startTime') }}</span>
+                <div class="endpoint-inputs">
+                  <input
+                    v-model="draftStartDateStr"
+                    type="date"
+                    class="native-dt-input date-input"
+                    :min="minDateStr"
+                    :max="maxDateStr"
+                    :aria-label="`${t('datePicker.startTime')} ${t('common.day')}`"
+                    @focus="activeField = 'start'"
+                    @input="onManualStartInput"
+                  />
+                  <input
+                    v-model="draftStartTimeStr"
+                    type="time"
+                    step="60"
+                    class="native-dt-input time-input"
+                    :aria-label="`${t('datePicker.startTime')} ${t('common.hour')}`"
+                    @focus="activeField = 'start'"
+                    @input="onManualStartInput"
+                  />
+                </div>
+              </div>
+
+              <div
+                class="endpoint-card"
+                :class="{ active: activeField === 'end', 'is-following': draftFollowNow }"
+                @click="activeField = 'end'"
+              >
+                <span class="endpoint-label">{{ t('datePicker.endTime') }}</span>
+                <div class="endpoint-inputs">
+                  <input
+                    v-model="draftEndDateStr"
+                    type="date"
+                    class="native-dt-input date-input"
+                    :min="minDateStr"
+                    :max="maxDateStr"
+                    :aria-label="`${t('datePicker.endTime')} ${t('common.day')}`"
+                    @focus="activeField = 'end'"
+                    @input="onManualEndInput"
+                  />
+                  <input
+                    v-model="draftEndTimeStr"
+                    type="time"
+                    step="60"
+                    class="native-dt-input time-input"
+                    :aria-label="`${t('datePicker.endTime')} ${t('common.hour')}`"
+                    @focus="activeField = 'end'"
+                    @input="onManualEndInput"
+                  />
+                </div>
+              </div>
+
+              <label class="follow-now-row">
+                <input v-model="draftFollowNow" type="checkbox" @change="onToggleFollowNow" />
+                <span>{{ t('datePicker.followNow') }}</span>
+              </label>
+
+              <p v-if="!draftValid" class="range-error">{{ t('datePicker.invalidRange') }}</p>
+
+              <div class="popover-actions">
+                <button type="button" class="action-btn cancel-btn" @click="close">
+                  {{ t('common.cancel') }}
+                </button>
+                <button
+                  type="button"
+                  class="action-btn confirm-btn"
+                  :disabled="!draftValid"
+                  @click="confirmSelection"
+                >
+                  {{ t('datePicker.confirm') }}
+                </button>
+              </div>
+            </div>
+
+            <div class="popover-right">
+              <DateCalendar
+                :range-start="draftStartObj"
+                :range-end="draftEndObj"
+                :min-date="minDateObj"
+                :max-date="todayEndObj"
+                :focus-date="calendarFocusDate"
+                @select="onCalendarDaySelect"
+              />
+            </div>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { Calendar, ChevronDown } from '@lucide/vue'
 import { useI18n } from '../i18n/index.js'
-import TimeWheel from './TimeWheel.vue'
-import {
-  DURATION_UNIT_CAPS,
-  DURATION_UNIT_MINS,
-  DURATION_UNIT_ORDER,
-  durationWheelValue,
-  previousDurationValue,
-} from '../utils/durationWheel.js'
-
-const { t } = useI18n()
+import { fmtShortDur } from '../utils/time.js'
+import DateCalendar from './DateCalendar.vue'
 
 const props = defineProps({
-  startDate: { type: Date, default: () => new Date(Date.now() - 3 * 60 * 60 * 1000) },
-  endDate: { type: Date, default: () => new Date() },
+  startDate: { type: Date, required: true },
+  endDate: { type: Date, required: true },
   earliestDate: { type: Date, default: null },
-  disabled: { type: Boolean, default: false }
+  disabled: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['update:startDate', 'update:endDate', 'change'])
+const { t } = useI18n()
 
-const now = ref(new Date())
+const triggerRef = ref(null)
+const popoverRef = ref(null)
+const open = ref(false)
+const popoverStyle = ref({})
+
+const committedStart = ref(new Date(props.startDate.getTime()))
+const committedEnd = ref(new Date(props.endDate.getTime()))
+const committedPreset = ref('3h')
+const committedFollowNow = ref(false)
+
+const activeField = ref('start') // 'start' | 'end'
+const draftPreset = ref('3h')
+const draftFollowNow = ref(false)
+const draftStartDateStr = ref('')
+const draftStartTimeStr = ref('')
+const draftEndDateStr = ref('')
+const draftEndTimeStr = ref('')
+const calendarFocusDate = ref(new Date())
+
 let syncingExternalRange = false
-let syncingDurationFromDates = false
 
-const earliestYear = computed(() =>
-  props.earliestDate ? props.earliestDate.getFullYear() : now.value.getFullYear() - 5
-)
-const earliestMonth = computed(() =>
-  props.earliestDate ? props.earliestDate.getMonth() + 1 : 1
-)
-const earliestDay = computed(() =>
-  props.earliestDate ? props.earliestDate.getDate() : 1
-)
+const presets = computed(() => [
+  { key: 'today', label: t('datePicker.preset.today') },
+  { key: '3h', label: t('datePicker.preset.3h') },
+  { key: '24h', label: t('datePicker.preset.24h') },
+  { key: '7d', label: t('datePicker.preset.7d') },
+  { key: '14d', label: t('datePicker.preset.14d') },
+  { key: '30d', label: t('datePicker.preset.30d') },
+  { key: 'all', label: t('datePicker.preset.all') },
+])
 
-const startYearOptions = computed(() => range(earliestYear.value, now.value.getFullYear()))
-const endYearOptions = computed(() => range(earliestYear.value, now.value.getFullYear()))
-
-const startYear = ref(clamp(props.startDate.getFullYear(), earliestYear.value, now.value.getFullYear()))
-const startMonth = ref(props.startDate.getMonth() + 1)
-const startDay = ref(props.startDate.getDate())
-const startHour = ref(props.startDate.getHours())
-const startMinute = ref(props.startDate.getMinutes())
-
-const endYear = ref(clamp(props.endDate.getFullYear(), earliestYear.value, now.value.getFullYear()))
-const endMonth = ref(props.endDate.getMonth() + 1)
-const endDay = ref(props.endDate.getDate())
-const endHour = ref(props.endDate.getHours())
-const endMinute = ref(props.endDate.getMinutes())
-
-const easterEggMsg = ref('')
-const isValid = ref(true)
-
-const invalidEggKeys = [
-  'history.easterEgg.reverseClock',
-  'history.easterEgg.doctorStrange',
-  'history.easterEgg.lightSpeed'
-]
-
-const zeroEggKeys = [
-  'history.easterEgg.zeroDraw',
-  'history.easterEgg.zeroLog',
-  'history.easterEgg.zeroFine',
-  'history.easterEgg.zeroHard',
-  'history.easterEgg.zeroInteresting',
-  'history.easterEgg.zeroWhat',
-  'history.easterEgg.zeroQuestion'
-]
-
-function pickEasterEgg(durationMs) {
-  const keys = durationMs === 0 ? zeroEggKeys : invalidEggKeys
-  const key = keys[Math.floor(Math.random() * keys.length)]
-  easterEggMsg.value = t(key)
+function pad2(n) {
+  return String(n).padStart(2, '0')
 }
 
-function daysInMonth(year, month) {
-  return new Date(year, month, 0).getDate()
+function toYmd(date) {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
 }
 
-function range(from, to) {
-  const arr = []
-  for (let i = from; i <= to; i++) arr.push(i)
-  return arr
+function toHm(date) {
+  return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`
 }
 
-function clamp(val, min, max) {
-  return Math.max(min, Math.min(max, val))
+function formatDateTime(date) {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return '—'
+  return `${date.getFullYear()}/${pad2(date.getMonth() + 1)}/${pad2(date.getDate())} ${pad2(date.getHours())}:${pad2(date.getMinutes())}`
 }
 
-const startDateTime = computed(() => {
-  return new Date(startYear.value, startMonth.value - 1, startDay.value, startHour.value, startMinute.value)
+function parseLocalDateTime(ymd, hm) {
+  const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || ''))
+  const tm = /^(\d{2}):(\d{2})$/.exec(String(hm || ''))
+  if (!dm || !tm) return null
+  const date = new Date(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]), Number(tm[1]), Number(tm[2]), 0, 0)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+const minDateObj = computed(() => {
+  if (!(props.earliestDate instanceof Date)) return null
+  return new Date(props.earliestDate.getFullYear(), props.earliestDate.getMonth(), props.earliestDate.getDate())
 })
 
-const endDateTime = computed(() => {
-  return new Date(endYear.value, endMonth.value - 1, endDay.value, endHour.value, endMinute.value)
+const todayEndObj = computed(() => {
+  const now = new Date()
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate())
 })
 
-// ── Duration wheels ──
+const minDateStr = computed(() => (minDateObj.value ? toYmd(minDateObj.value) : undefined))
+const maxDateStr = computed(() => toYmd(todayEndObj.value))
 
-const durationNum = ref(1)
-const durationUnitWheel = ref('Min')
-const durationUnitOptions = DURATION_UNIT_ORDER
+const draftStartObj = computed(() => parseLocalDateTime(draftStartDateStr.value, draftStartTimeStr.value))
+const draftEndObj = computed(() => parseLocalDateTime(draftEndDateStr.value, draftEndTimeStr.value))
+const draftValid = computed(() => Boolean(
+  draftStartObj.value
+  && draftEndObj.value
+  && draftEndObj.value.getTime() > draftStartObj.value.getTime()
+))
 
-const unitI18nKeys = {
-  Min: 'common.minute',
-  H: 'common.hour',
-  D: 'common.day'
-}
-
-const durationUnitLabel = computed(() => t(unitI18nKeys[durationUnitWheel.value] || 'common.minute'))
-
-// Keep three units of headroom before carrying: 180m→3h, 72h→3d.
-// When the user scrolls past the cap, TimeWheel fires @carry;
-// carryDuration then converts to the next-larger unit.
-const durationNumOptions = computed(() => {
-  const earliest = props.earliestDate ? props.earliestDate.getTime() : 0
-  const maxMs = now.value.getTime() - earliest
-  if (maxMs <= 0) return [1]
-  let max
-  switch (durationUnitWheel.value) {
-    case 'Min': max = Math.floor(maxMs / 60000); break
-    case 'H':   max = Math.floor(maxMs / 3600000); break
-    case 'D':   max = Math.floor(maxMs / 86400000); break
-  }
-  const cap = DURATION_UNIT_CAPS[durationUnitWheel.value] ?? max
-  const min = DURATION_UNIT_MINS[durationUnitWheel.value] || 1
-  const current = Number(durationNum.value)
-  const upper = Math.min(cap, Math.max(min, max))
-  // Days have no unit above them. Keep neighboring days reachable without
-  // rendering an item for every day in decades of history.
-  const options = durationUnitWheel.value === 'D'
-    ? range(Math.max(min, current - 100), Math.min(upper, current + 100))
-    : range(min, upper)
-  // Keep a synchronized value available when the selectable history window is
-  // shorter than the normal cap. The displayed unit may be a floored summary;
-  // synchronizing it never rewrites the exact external start/end timestamps.
-  if (Number.isFinite(current) && current > 0 && !options.includes(current)) {
-    options.push(current)
-    options.sort((left, right) => left - right)
-  }
-  return options
+const triggerLabel = computed(() => {
+  const match = presets.value.find(p => p.key === committedPreset.value)
+  return match ? match.label : t('datePicker.custom')
 })
 
-watch(durationNumOptions, (opts) => {
-  if (!opts.includes(durationNum.value)) {
-    carryGuard = true
-    durationNum.value = opts[opts.length - 1]
-    nextTick(() => { carryGuard = false })
-  }
+const durationSummary = computed(() => {
+  const sec = Math.max(0, Math.round((committedEnd.value.getTime() - committedStart.value.getTime()) / 1000))
+  return fmtShortDur(sec)
 })
 
-watch(durationUnitWheel, () => {
-  const opts = durationNumOptions.value
-  if (!opts.includes(durationNum.value)) {
-    carryGuard = true
-    durationNum.value = opts[opts.length - 1]
-    nextTick(() => { carryGuard = false })
+function clampStartToEarliest(date) {
+  if (props.earliestDate instanceof Date && date.getTime() < props.earliestDate.getTime()) {
+    return new Date(props.earliestDate.getTime())
   }
-})
-
-let suppressDateSync = false
-let lastCarryDelta = 0
-let carryGuard = false
-
-function syncDurationFromDates() {
-  const ms = endDateTime.value.getTime() - startDateTime.value.getTime()
-  const absMs = Math.max(0, ms)
-  const minutes = Math.max(1, Math.round(absMs / 60000))
-  const wheelValue = durationWheelValue(minutes)
-
-  carryGuard = true
-  syncingDurationFromDates = true
-  durationUnitWheel.value = wheelValue.unit
-  durationNum.value = wheelValue.value
-  nextTick(() => {
-    carryGuard = false
-    syncingDurationFromDates = false
-  })
+  return date
 }
 
-function setStartDate(ts) {
-  const earliest = props.earliestDate ? props.earliestDate.getTime() : 0
-  const start = new Date(Math.max(earliest, ts))
-  const refs = sideRefs.start
-  refs.year.value   = start.getFullYear()
-  refs.month.value  = start.getMonth() + 1
-  refs.day.value    = start.getDate()
-  refs.hour.value   = start.getHours()
-  refs.minute.value = start.getMinutes()
-}
-
-function setEndDate(ts) {
-  const end = new Date(ts > now.value.getTime() ? now.value.getTime() : ts)
-  const refs = sideRefs.end
-  refs.year.value   = end.getFullYear()
-  refs.month.value  = end.getMonth() + 1
-  refs.day.value    = end.getDate()
-  refs.hour.value   = end.getHours()
-  refs.minute.value = end.getMinutes()
-}
-
-function applyDurationToRange() {
-  suppressDateSync = true
-  nextTick(() => { suppressDateSync = false })
-
-  let ms = durationNum.value
-  switch (durationUnitWheel.value) {
-    case 'Min': ms *= 60000; break
-    case 'H':   ms *= 3600000; break
-    case 'D':   ms *= 86400000; break
+function computePresetRange(key) {
+  const now = new Date()
+  now.setSeconds(0, 0)
+  const end = new Date(now.getTime())
+  let start
+  switch (key) {
+    case 'today':
+      start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0)
+      break
+    case '3h':
+      start = new Date(now.getTime() - 3 * 3600 * 1000)
+      break
+    case '24h':
+      start = new Date(now.getTime() - 24 * 3600 * 1000)
+      break
+    case '7d':
+      start = new Date(now.getTime() - 7 * 24 * 3600 * 1000)
+      break
+    case '14d':
+      start = new Date(now.getTime() - 14 * 24 * 3600 * 1000)
+      break
+    case '30d':
+      start = new Date(now.getTime() - 30 * 24 * 3600 * 1000)
+      break
+    case 'all':
+      start = props.earliestDate instanceof Date
+        ? new Date(props.earliestDate.getTime())
+        : new Date(now.getTime() - 30 * 24 * 3600 * 1000)
+      break
+    default:
+      start = new Date(now.getTime() - 3 * 3600 * 1000)
   }
+  start = clampStartToEarliest(start)
+  if (start.getTime() >= end.getTime()) {
+    start = new Date(end.getTime() - 2 * 60 * 1000)
+  }
+  return { start, end }
+}
 
-  const currentStart = startDateTime.value.getTime()
-  const currentEnd = endDateTime.value.getTime()
-  const currentDuration = Math.max(1, currentEnd - currentStart)
-  const earliest = props.earliestDate ? props.earliestDate.getTime() : 0
+function syncDraftFromCommitted() {
+  draftStartDateStr.value = toYmd(committedStart.value)
+  draftStartTimeStr.value = toHm(committedStart.value)
+  draftEndDateStr.value = toYmd(committedEnd.value)
+  draftEndTimeStr.value = toHm(committedEnd.value)
+  draftPreset.value = committedPreset.value
+  draftFollowNow.value = committedFollowNow.value
+  calendarFocusDate.value = new Date(committedEnd.value.getTime())
+  activeField.value = 'start'
+}
 
-  const increasing = lastCarryDelta !== 0 ? lastCarryDelta > 0 : ms > currentDuration
+function applyPreset(key) {
+  const { start, end } = computePresetRange(key)
+  draftPreset.value = key
+  draftStartDateStr.value = toYmd(start)
+  draftStartTimeStr.value = toHm(start)
+  draftEndDateStr.value = toYmd(end)
+  draftEndTimeStr.value = toHm(end)
+  calendarFocusDate.value = new Date(end.getTime())
+}
 
-  if (increasing) {
-    const newEnd = currentStart + ms
-    if (newEnd <= now.value.getTime()) {
-      setEndDate(newEnd)
-    } else {
-      setEndDate(now.value.getTime())
-      setStartDate(now.value.getTime() - ms)
+function onManualStartInput() {
+  draftPreset.value = null
+  if (draftStartObj.value) {
+    calendarFocusDate.value = new Date(draftStartObj.value.getTime())
+  }
+}
+
+function onManualEndInput() {
+  draftPreset.value = null
+  draftFollowNow.value = false
+  if (draftEndObj.value) {
+    calendarFocusDate.value = new Date(draftEndObj.value.getTime())
+  }
+}
+
+function onToggleFollowNow() {
+  if (draftFollowNow.value) {
+    const now = new Date()
+    draftEndDateStr.value = toYmd(now)
+    draftEndTimeStr.value = toHm(now)
+    calendarFocusDate.value = new Date(now.getTime())
+  }
+}
+
+function onCalendarDaySelect(dayDate) {
+  const pickedYmd = toYmd(dayDate)
+  draftPreset.value = null
+  if (activeField.value === 'start') {
+    draftStartDateStr.value = pickedYmd
+    if (draftEndDateStr.value && pickedYmd > draftEndDateStr.value && !draftFollowNow.value) {
+      draftEndDateStr.value = pickedYmd
     }
+    activeField.value = 'end'
   } else {
-    const newStart = currentEnd - ms
-    if (newStart >= earliest) {
-      setStartDate(newStart)
+    draftFollowNow.value = false
+    if (draftStartDateStr.value && pickedYmd < draftStartDateStr.value) {
+      draftEndDateStr.value = draftStartDateStr.value
+      draftStartDateStr.value = pickedYmd
     } else {
-      setStartDate(earliest)
-      const altEnd = earliest + ms
-      setEndDate(Math.min(altEnd, now.value.getTime()))
+      draftEndDateStr.value = pickedYmd
     }
   }
 }
 
-function carryDuration(direction) {
-  if (carryGuard) return
-  const units = durationUnitOptions
-  const idx = units.indexOf(durationUnitWheel.value)
+function confirmSelection() {
+  if (!draftValid.value) return
+  let start = new Date(draftStartObj.value.getTime())
+  let end = draftFollowNow.value ? new Date() : new Date(draftEndObj.value.getTime())
+  if (end.getTime() <= start.getTime()) return
 
-  if (direction > 0 && idx < units.length - 1) {
-    // Exhausting available history is not a unit boundary (e.g. only 90m exist).
-    if (durationNum.value < DURATION_UNIT_CAPS[durationUnitWheel.value]) return
-    // Carry UP to next larger unit
-    carryGuard = true
-    lastCarryDelta = 1
-    const currentVal = durationNum.value
-    let converted = currentVal
-    if (durationUnitWheel.value === 'Min') converted = Math.floor(converted / 60)
-    else if (durationUnitWheel.value === 'H') converted = Math.floor(converted / 24)
-    durationUnitWheel.value = units[idx + 1]
-    const newOpts = durationNumOptions.value
-    durationNum.value = clamp(converted, DURATION_UNIT_MINS[durationUnitWheel.value], newOpts[newOpts.length - 1])
-    nextTick(() => { carryGuard = false })
-  } else if (direction < 0 && idx > 0) {
-    // Carry DOWN to next smaller unit
-    carryGuard = true
-    lastCarryDelta = -1
-    const previous = previousDurationValue(durationUnitWheel.value)
-    durationUnitWheel.value = previous.unit
-    durationNum.value = previous.value
-    nextTick(() => { carryGuard = false })
-  }
+  committedStart.value = start
+  committedEnd.value = end
+  committedPreset.value = draftPreset.value
+  committedFollowNow.value = draftFollowNow.value
+
+  close()
+  emitRangeChange(start, end)
 }
 
-// Normalize a unit boundary synchronously before the duration watcher applies
-// it to the range. TimeWheel waits for that accepted value between drag steps.
-watch(durationNum, (newVal) => {
-  if (carryGuard) return
-  const units = durationUnitOptions
-  const idx = units.indexOf(durationUnitWheel.value)
-  const cap = DURATION_UNIT_CAPS[durationUnitWheel.value]
-
-  if (newVal === cap && idx < units.length - 1) {
-    carryDuration(1)
-  }
-}, { flush: 'sync' })
-
-watch([durationNum, durationUnitWheel], () => {
-  if (syncingDurationFromDates || syncingExternalRange) {
-    lastCarryDelta = 0
-    return
-  }
-  applyDurationToRange()
-  lastCarryDelta = 0
-  emitChange()
-})
-
-watch([startDateTime, endDateTime], () => {
-  if (suppressDateSync) return
-  syncDurationFromDates()
-})
-
-// ── Context-sensitive option lists for START ──
-
-const startMonthOptions = computed(() => {
-  const min = startYear.value === earliestYear.value ? earliestMonth.value : 1
-  const max = startYear.value === now.value.getFullYear() ? now.value.getMonth() + 1 : 12
-  return range(min, max)
-})
-
-const startDayOptions = computed(() => {
-  const maxDay = daysInMonth(startYear.value, startMonth.value)
-  let min = 1
-  let max = maxDay
-  if (startYear.value === earliestYear.value && startMonth.value === earliestMonth.value) {
-    min = earliestDay.value
-  }
-  if (startYear.value === now.value.getFullYear() && startMonth.value === now.value.getMonth() + 1) {
-    max = Math.min(maxDay, now.value.getDate())
-  }
-  return range(min, max)
-})
-
-const startHourOptions = computed(() => {
-  const max = (startYear.value === now.value.getFullYear() &&
-    startMonth.value === now.value.getMonth() + 1 &&
-    startDay.value === now.value.getDate()) ? now.value.getHours() : 23
-  return range(0, max)
-})
-
-const startMinuteOptions = computed(() => {
-  const max = (startYear.value === now.value.getFullYear() &&
-    startMonth.value === now.value.getMonth() + 1 &&
-    startDay.value === now.value.getDate() &&
-    startHour.value === now.value.getHours()) ? now.value.getMinutes() : 59
-  return range(0, max)
-})
-
-const endMonthOptions = computed(() => {
-  const min = endYear.value === earliestYear.value ? earliestMonth.value : 1
-  const max = endYear.value === now.value.getFullYear() ? now.value.getMonth() + 1 : 12
-  return range(min, max)
-})
-
-const endDayOptions = computed(() => {
-  const maxDay = daysInMonth(endYear.value, endMonth.value)
-  let min = 1
-  let max = maxDay
-  if (endYear.value === earliestYear.value && endMonth.value === earliestMonth.value) {
-    min = earliestDay.value
-  }
-  if (endYear.value === now.value.getFullYear() && endMonth.value === now.value.getMonth() + 1) {
-    max = Math.min(maxDay, now.value.getDate())
-  }
-  return range(min, max)
-})
-
-const endHourOptions = computed(() => {
-  const max = (endYear.value === now.value.getFullYear() &&
-    endMonth.value === now.value.getMonth() + 1 &&
-    endDay.value === now.value.getDate()) ? now.value.getHours() : 23
-  return range(0, max)
-})
-
-const endMinuteOptions = computed(() => {
-  const max = (endYear.value === now.value.getFullYear() &&
-    endMonth.value === now.value.getMonth() + 1 &&
-    endDay.value === now.value.getDate() &&
-    endHour.value === now.value.getHours()) ? now.value.getMinutes() : 59
-  return range(0, max)
-})
-
-// ── Auto-carry / borrow ──
-
-const sideRefs = {
-  start: { year: startYear, month: startMonth, day: startDay, hour: startHour, minute: startMinute },
-  end:   { year: endYear,   month: endMonth,   day: endDay,   hour: endHour,   minute: endMinute }
-}
-
-function carry(side, unit, delta) {
-  const date = side === 'start' ? startDateTime.value : endDateTime.value
-  const newDate = new Date(date)
-
-  switch (unit) {
-    case 'minute': newDate.setMinutes(newDate.getMinutes() + delta); break
-    case 'hour':   newDate.setHours(newDate.getHours() + delta); break
-    case 'day':    newDate.setDate(newDate.getDate() + delta); break
-    case 'month':
-      {
-        const d = newDate.getDate()
-        newDate.setDate(1)
-        newDate.setMonth(newDate.getMonth() + delta)
-        const maxD = daysInMonth(newDate.getFullYear(), newDate.getMonth() + 1)
-        newDate.setDate(Math.min(d, maxD))
-      }
-      break
-    case 'year':
-      {
-        const m = newDate.getMonth()
-        const d = newDate.getDate()
-        newDate.setFullYear(newDate.getFullYear() + delta)
-        if (m === 1 && d === 29 && daysInMonth(newDate.getFullYear(), 2) === 28) {
-          newDate.setMonth(1)
-          newDate.setDate(28)
-        }
-      }
-      break
-  }
-
-  const earliest = props.earliestDate || new Date(0)
-  if (newDate < earliest) return
-  if (newDate > now.value) return
-
-  if (side === 'start' && newDate >= endDateTime.value) return
-  if (side === 'end'   && newDate <= startDateTime.value) return
-
-  const refs = sideRefs[side]
-  refs.year.value   = newDate.getFullYear()
-  refs.month.value  = newDate.getMonth() + 1
-  refs.day.value    = newDate.getDate()
-  refs.hour.value   = newDate.getHours()
-  refs.minute.value = newDate.getMinutes()
-}
-
-watch(startMonthOptions, (opts) => { if (!opts.includes(startMonth.value)) startMonth.value = opts[opts.length - 1] })
-watch(startYearOptions, (opts) => { if (!opts.includes(startYear.value)) startYear.value = opts[0] })
-watch(startDayOptions, (opts) => { if (!opts.includes(startDay.value)) startDay.value = opts[opts.length - 1] })
-watch(startHourOptions, (opts) => { if (!opts.includes(startHour.value)) startHour.value = opts[opts.length - 1] })
-watch(startMinuteOptions, (opts) => { if (!opts.includes(startMinute.value)) startMinute.value = opts[opts.length - 1] })
-watch(endMonthOptions, (opts) => { if (!opts.includes(endMonth.value)) endMonth.value = opts[opts.length - 1] })
-watch(endYearOptions, (opts) => { if (!opts.includes(endYear.value)) endYear.value = opts[opts.length - 1] })
-watch(endDayOptions, (opts) => { if (!opts.includes(endDay.value)) endDay.value = opts[opts.length - 1] })
-watch(endHourOptions, (opts) => { if (!opts.includes(endHour.value)) endHour.value = opts[opts.length - 1] })
-watch(endMinuteOptions, (opts) => { if (!opts.includes(endMinute.value)) endMinute.value = opts[opts.length - 1] })
-
-function validate() {
-  const start = startDateTime.value
-  const end = endDateTime.value
-  const wasValid = isValid.value
-
-  if (start >= end) {
-    isValid.value = false
-    if (wasValid) pickEasterEgg(end - start)
-    return false
-  }
-  if (start < (props.earliestDate || new Date(0))) {
-    isValid.value = false
-    if (wasValid) pickEasterEgg(end - start)
-    return false
-  }
-  if (end > now.value) {
-    isValid.value = false
-    if (wasValid) pickEasterEgg(end - start)
-    return false
-  }
-  isValid.value = true
-  easterEggMsg.value = ''
-  return true
-}
-
-// ── Arrow width follows duration display width ──
-
-const durationEl = ref(null)
-const arrowWidth = ref(48)
-
-function updateArrowWidth() {
-  if (durationEl.value) {
-    arrowWidth.value = Math.max(48, durationEl.value.offsetWidth)
-  }
-}
-
-watch([durationNum, durationUnitWheel], updateArrowWidth, { flush: 'post' })
-
-let nowTimer = null
-let durationResizeObserver = null
-function refreshNow() {
-  now.value = new Date()
-}
-function handleVisibilityChange() {
-  if (!document.hidden) refreshNow()
-}
-
-onMounted(() => {
-  refreshNow()
-  nowTimer = setInterval(refreshNow, 60_000)
-  document.addEventListener('visibilitychange', handleVisibilityChange)
-  if (typeof ResizeObserver !== 'undefined' && durationEl.value) {
-    durationResizeObserver = new ResizeObserver(updateArrowWidth)
-    durationResizeObserver.observe(durationEl.value)
-  }
-  nextTick(updateArrowWidth)
-})
-
-onUnmounted(() => {
-  if (nowTimer) clearInterval(nowTimer)
-  durationResizeObserver?.disconnect()
-  document.removeEventListener('visibilitychange', handleVisibilityChange)
-})
-
-// ── Emit ──
-
-function emitChange() {
+function emitRangeChange(start, end) {
   if (syncingExternalRange) return
-  emit('update:startDate', startDateTime.value)
-  emit('update:endDate', endDateTime.value)
-  validate()
+  emit('update:startDate', start)
+  emit('update:endDate', end)
   emit('change', {
-    start: startDateTime.value,
-    end: endDateTime.value,
-    valid: isValid.value,
-    easterEgg: easterEggMsg.value
+    start,
+    end,
+    valid: end.getTime() > start.getTime(),
+    easterEgg: '',
   })
 }
 
-watch([startYear, startMonth, startDay, startHour, startMinute], emitChange)
-watch([endYear, endMonth, endDay, endHour, endMinute], emitChange)
+function updatePosition() {
+  const trigger = triggerRef.value
+  if (!trigger) return
+  const rect = trigger.getBoundingClientRect()
+  const vw = window.innerWidth
+  const panelWidth = Math.min(628, vw - 24)
+  const estHeight = vw < 680 ? 640 : 418
+  const spaceBelow = window.innerHeight - rect.bottom - 12
+  const openAbove = spaceBelow < estHeight && rect.top > spaceBelow
+  const left = Math.max(12, Math.min(vw - panelWidth - 12, rect.left))
+  popoverStyle.value = {
+    width: `${Math.round(panelWidth)}px`,
+    left: `${Math.round(left)}px`,
+    transformOrigin: openAbove ? 'bottom left' : 'top left',
+    ...(openAbove
+      ? { bottom: `${Math.round(window.innerHeight - rect.top + 8)}px` }
+      : { top: `${Math.round(rect.bottom + 8)}px` }),
+  }
+}
 
-// Keep the wheel controls in sync when the timeline changes the range through
-// its existing drag behavior. This preserves the original wheel interaction.
+function onOutsidePointerDown(event) {
+  if (!open.value) return
+  const target = event?.target
+  if (target instanceof Node && (triggerRef.value?.contains(target) || popoverRef.value?.contains(target))) return
+  close()
+}
+
+function onKeyDown(event) {
+  if (event.key === 'Escape' && open.value) {
+    event.preventDefault()
+    close()
+    triggerRef.value?.focus()
+  }
+}
+
+function onViewportChange(event) {
+  if (!open.value) return
+  const target = event?.target
+  if (target instanceof Node && popoverRef.value?.contains(target)) return
+  updatePosition()
+}
+
+async function openPopover() {
+  if (props.disabled) return
+  syncDraftFromCommitted()
+  open.value = true
+  updatePosition()
+  window.addEventListener('pointerdown', onOutsidePointerDown, true)
+  window.addEventListener('keydown', onKeyDown)
+  window.addEventListener('resize', onViewportChange)
+  window.addEventListener('scroll', onViewportChange, true)
+  await nextTick()
+  updatePosition()
+}
+
+function close() {
+  if (!open.value) return
+  open.value = false
+  window.removeEventListener('pointerdown', onOutsidePointerDown, true)
+  window.removeEventListener('keydown', onKeyDown)
+  window.removeEventListener('resize', onViewportChange)
+  window.removeEventListener('scroll', onViewportChange, true)
+}
+
+function toggle() {
+  if (open.value) close()
+  else openPopover()
+}
+
+function detectMatchingPreset(start, end) {
+  const diffMin = Math.round((end.getTime() - start.getTime()) / 60000)
+  const nearNow = Math.abs(Date.now() - end.getTime()) < 5 * 60 * 1000
+  if (nearNow && Math.abs(diffMin - 180) <= 2) return '3h'
+  if (nearNow && Math.abs(diffMin - 1440) <= 5) return '24h'
+  if (nearNow && Math.abs(diffMin - 7 * 1440) <= 15) return '7d'
+  if (nearNow && Math.abs(diffMin - 14 * 1440) <= 30) return '14d'
+  if (nearNow && Math.abs(diffMin - 30 * 1440) <= 60) return '30d'
+  return null
+}
+
+// 供 History.vue 在拖拽缩放时间线时同步回显时间范围
 function setRange(start, end) {
   if (!(start instanceof Date) || !(end instanceof Date)) return
   syncingExternalRange = true
-  suppressDateSync = true
-  carryGuard = true
+  committedStart.value = new Date(start.getTime())
+  committedEnd.value = new Date(end.getTime())
+  committedPreset.value = detectMatchingPreset(start, end)
+  if (open.value) syncDraftFromCommitted()
+  nextTick(() => { syncingExternalRange = false })
+}
 
-  startYear.value = start.getFullYear()
-  startMonth.value = start.getMonth() + 1
-  startDay.value = start.getDate()
-  startHour.value = start.getHours()
-  startMinute.value = start.getMinutes()
-  endYear.value = end.getFullYear()
-  endMonth.value = end.getMonth() + 1
-  endDay.value = end.getDate()
-  endHour.value = end.getHours()
-  endMinute.value = end.getMinutes()
-  syncDurationFromDates()
-  validate()
-
-  nextTick(() => {
-    syncingExternalRange = false
-    suppressDateSync = false
-    carryGuard = false
-    updateArrowWidth()
-  })
+function refreshNow() {
+  if (!committedFollowNow.value) return
+  const now = new Date()
+  if (committedPreset.value) {
+    const { start, end } = computePresetRange(committedPreset.value)
+    committedStart.value = start
+    committedEnd.value = end
+    emitRangeChange(start, end)
+  } else if (now.getTime() > committedStart.value.getTime()) {
+    committedEnd.value = now
+    emitRangeChange(committedStart.value, now)
+  }
 }
 
 watch([
@@ -599,124 +508,381 @@ watch([
   () => props.endDate?.getTime(),
 ], ([startMs, endMs]) => {
   if (syncingExternalRange || !Number.isFinite(startMs) || !Number.isFinite(endMs)) return
-  if (startDateTime.value.getTime() === startMs && endDateTime.value.getTime() === endMs) return
+  if (committedStart.value.getTime() === startMs && committedEnd.value.getTime() === endMs) return
   setRange(new Date(startMs), new Date(endMs))
 })
 
-watch(() => props.earliestDate?.getTime(), earliestMs => {
-  if (!Number.isFinite(earliestMs) || startDateTime.value.getTime() >= earliestMs) return
-  const endMs = Math.max(endDateTime.value.getTime(), earliestMs + 60_000)
-  setRange(new Date(earliestMs), new Date(Math.min(endMs, now.value.getTime())))
-})
+onUnmounted(close)
 
 defineExpose({ setRange, refreshNow })
-
-// ── Initialise duration wheels from props ──
-
-syncDurationFromDates()
 </script>
 
 <style lang="scss" scoped>
 .time-range-picker {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  padding: 16px 20px;
-  background: var(--surface-card);
-  border: 2px solid var(--surface-200);
-}
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 10px 14px;
+  background-color: var(--card-bg);
+  border: var(--card-border-width) solid var(--card-border-color);
+  border-radius: var(--radius-card);
+  box-shadow: var(--card-shadow);
+  transition:
+    border-color var(--motion-normal) var(--motion-standard),
+    border-radius var(--motion-normal) var(--motion-standard);
 
-.duration-display {
-  display: flex;
-  align-items: baseline;
-  gap: 2px;
-  color: var(--primary-color);
-  margin-bottom: 6px;
-
-  &.easter-egg {
-    color: var(--danger-color, #E76F51);
-    animation: shake 0.5s ease-in-out;
+  &.disabled {
+    opacity: 0.55;
   }
 }
 
-.duration-value-wheel {
-  font-size: 2.2rem;
-  font-weight: 700;
-  line-height: 1;
+.range-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--control-border);
+  border-bottom-color: var(--control-border-bottom);
+  border-radius: var(--radius-control);
+  background: var(--control-bg);
+  color: var(--text-color);
+  font-family: var(--ui-font-sans);
+  font-size: 0.9rem;
+  font-weight: 500;
+  box-shadow: var(--control-shadow);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--motion-standard),
+    border-color var(--motion-fast) var(--motion-standard),
+    box-shadow var(--motion-fast) var(--motion-standard);
+
+  &:hover:not(:disabled) {
+    background: var(--control-bg-hover);
+    border-color: color-mix(in oklab, var(--primary-color) 52%, var(--control-border));
+  }
+
+  &.open {
+    border-color: var(--primary-color);
+    box-shadow: 0 0 0 2px color-mix(in oklab, var(--primary-color) 20%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+  }
 }
 
-.duration-unit-label {
-  font-size: 1rem;
+.trigger-icon,
+.trigger-chevron {
+  color: var(--text-color-secondary);
+  flex-shrink: 0;
+  transition: transform 180ms var(--motion-standard);
+}
+
+.trigger-chevron.open {
+  transform: rotate(180deg);
+  color: var(--primary-color);
+}
+
+.range-bar-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--card-border-color);
+}
+
+.range-readout {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-color);
+  font-family: var(--ui-font-sans);
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--motion-standard);
+
+  &:hover:not(:disabled) {
+    background: var(--state-hover);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+  }
+}
+
+.readout-ts {
+  font-weight: 500;
+}
+
+.readout-sep {
+  color: var(--text-color-secondary);
+}
+
+.readout-duration {
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  font-size: 0.78rem;
   font-weight: 600;
 }
 
-@keyframes shake {
-  0%, 100% { transform: translateX(0); }
-  20% { transform: translateX(-4px); }
-  40% { transform: translateX(4px); }
-  60% { transform: translateX(-4px); }
-  80% { transform: translateX(4px); }
-}
-
-.picker-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  justify-content: center;
-}
-
-.wheels-row {
-  display: flex;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-.arrow-wrap {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--primary-color);
-  transition: width 0.28s cubic-bezier(0.4, 0, 0.2, 1);
-  will-change: width;
-
-  .arrow-v {
+@media (max-width: 640px) {
+  .range-bar-divider {
     display: none;
   }
 }
+</style>
 
-.arrow-svg {
-  transition: width 0.28s cubic-bezier(0.4, 0, 0.2, 1),
-              height 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+<style lang="scss">
+.time-range-popover {
+  position: fixed;
+  z-index: 2500;
+  padding: 16px;
+  border: var(--flyout-border);
+  border-radius: var(--radius-lg);
+  background-color: var(--flyout-bg);
+  background-image: var(--card-acrylic-noise, none);
+  background-size: 128px 128px;
+  backdrop-filter: var(--flyout-blur);
+  box-shadow: var(--flyout-shadow);
+  display: grid;
+  gap: 14px;
 }
 
-@media (max-width: 900px) {
-  .picker-row {
-    flex-direction: column;
-    gap: 8px;
+.preset-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--card-border-color);
+}
+
+.preset-chip {
+  height: 32px;
+  padding: 0 13px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  background: var(--control-bg);
+  color: var(--text-color);
+  font-family: var(--ui-font-sans);
+  font-size: 0.84rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--motion-standard),
+    border-color var(--motion-fast) var(--motion-standard),
+    color var(--motion-fast) var(--motion-standard);
+
+  &:hover {
+    background: var(--state-hover);
+    border-color: color-mix(in oklab, var(--primary-color) 52%, var(--control-border));
   }
 
-  .duration-value-wheel {
-    font-size: 1.6rem;
+  &.active {
+    border-color: var(--primary-color);
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+    font-weight: 600;
   }
 
-  .duration-unit-label {
-    font-size: 0.85rem;
-  }
-
-  .arrow-wrap {
-    .arrow-h { display: none; }
-    .arrow-v { display: block; }
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
   }
 }
 
-@media (max-width: 520px) {
-  .time-range-picker {
-    padding: 10px;
+.popover-body {
+  display: grid;
+  grid-template-columns: 276px minmax(0, 1fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+.popover-left {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.left-caption {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--text-color-secondary);
+}
+
+.endpoint-card {
+  padding: 10px 12px;
+  border: 1.5px solid var(--control-border);
+  border-radius: var(--radius-md);
+  background: var(--settings-input-bg);
+  display: grid;
+  gap: 6px;
+  cursor: pointer;
+  transition:
+    border-color var(--motion-fast) var(--motion-standard),
+    box-shadow var(--motion-fast) var(--motion-standard),
+    opacity var(--motion-fast) var(--motion-standard);
+
+  &:hover {
+    border-color: color-mix(in oklab, var(--primary-color) 50%, var(--control-border));
   }
 
-  .wheels-row {
-    gap: 2px;
+  &.active {
+    border-color: var(--primary-color);
+    box-shadow: 0 0 0 2px color-mix(in oklab, var(--primary-color) 16%, transparent);
+  }
+
+  &.is-following {
+    opacity: 0.72;
+  }
+}
+
+.endpoint-label {
+  font-size: 0.76rem;
+  font-weight: 500;
+  color: var(--text-color-secondary);
+}
+
+.endpoint-inputs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.native-dt-input {
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text-color);
+  font-family: var(--ui-font-sans);
+  font-size: 0.9rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+
+  &.date-input {
+    flex: 1.35;
+  }
+
+  &.time-input {
+    flex: 0.9;
+  }
+}
+
+.follow-now-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+  font-size: 0.84rem;
+  color: var(--text-color);
+  cursor: pointer;
+  user-select: none;
+
+  input[type='checkbox'] {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--primary-color);
+    cursor: pointer;
+  }
+}
+
+.range-error {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--danger-color);
+}
+
+.popover-actions {
+  margin-top: auto;
+  padding-top: 6px;
+  display: grid;
+  grid-template-columns: 0.85fr 1.25fr;
+  gap: 10px;
+}
+
+.action-btn {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-button);
+  font-family: var(--ui-font-sans);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--motion-standard),
+    border-color var(--motion-fast) var(--motion-standard),
+    opacity var(--motion-fast) var(--motion-standard),
+    transform 100ms ease;
+
+  &:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+.cancel-btn {
+  border: 1px solid var(--control-border);
+  background: transparent;
+  color: var(--text-color);
+
+  &:hover {
+    background: var(--state-hover);
+  }
+}
+
+.confirm-btn {
+  border: 0;
+  background: var(--primary-color);
+  color: var(--on-primary);
+
+  &:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--primary-color) 88%, var(--text-color));
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.popover-right {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+
+  .date-calendar {
+    flex: 1;
+  }
+}
+
+@media (max-width: 680px) {
+  .time-range-popover {
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+  }
+
+  .popover-body {
+    grid-template-columns: 1fr;
   }
 }
 </style>

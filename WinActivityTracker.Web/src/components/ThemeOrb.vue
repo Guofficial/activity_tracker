@@ -21,15 +21,15 @@ const safeColors = computed(() => [0, 1, 2].map(index =>
 <style scoped>
 .palette-orb {
   display: block;
-  width: 38px;
-  height: 38px;
-  flex: 0 0 38px;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
   overflow: visible;
 }
 
 .orb-outline {
   fill: none;
-  stroke: color-mix(in srgb, var(--border-color) 62%, transparent);
-  stroke-width: 1;
+  stroke: color-mix(in oklab, var(--text-color) 18%, transparent);
+  stroke-width: 1.25;
 }
 </style>

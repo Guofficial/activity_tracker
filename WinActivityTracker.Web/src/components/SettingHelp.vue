@@ -86,7 +86,7 @@ onUnmounted(() => {
   position: relative;
   display: inline-grid;
   place-items: center;
-  margin-left: 3px;
+  margin-inline-start: 4px;
   vertical-align: middle;
 }
 
@@ -95,48 +95,50 @@ onUnmounted(() => {
   height: 24px;
   padding: 0;
   border: 0;
+  border-radius: 999px;
   background: transparent;
   color: var(--text-color-secondary);
   cursor: help;
   display: grid;
   place-items: center;
-  transition: color 140ms ease, transform 140ms ease;
+  transition: color var(--motion-fast) var(--motion-standard), background-color var(--motion-fast) var(--motion-standard);
 }
 
 .setting-help-trigger:hover,
 .setting-help-trigger:focus-visible,
 .setting-help-trigger[aria-expanded="true"] {
   color: var(--primary-color);
-  transform: translateY(-1px);
-  outline: none;
+  background: var(--state-hover);
 }
 
 .setting-help-popover {
   position: absolute;
   z-index: 80;
   left: -10px;
-  top: calc(100% + 7px);
-  width: min(280px, calc(100vw - 36px));
-  padding: 9px 11px;
-  border: 2px solid var(--text-color);
-  background: var(--surface-card);
+  top: calc(100% + 8px);
+  width: min(290px, calc(100vw - 36px));
+  padding: 10px 13px;
+  border: var(--flyout-border);
+  border-radius: var(--radius-tooltip);
+  background: var(--flyout-bg);
+  backdrop-filter: var(--flyout-blur);
   color: var(--text-color);
-  box-shadow: 4px 4px 0 color-mix(in srgb, var(--primary-color) 24%, transparent);
-  font-size: .78rem;
-  font-weight: 500;
-  line-height: 1.45;
+  box-shadow: var(--flyout-shadow);
+  font-size: 0.8rem;
+  font-weight: 400;
+  line-height: 1.5;
   text-align: left;
   white-space: normal;
 }
 
 .help-pop-enter-active,
-.help-pop-leave-active { transition: opacity 130ms ease, transform 160ms cubic-bezier(.2,.8,.2,1); }
+.help-pop-leave-active { transition: opacity 140ms ease, transform 160ms var(--motion-decel); }
 .help-pop-enter-from,
-.help-pop-leave-to { opacity: 0; transform: translateY(-5px) scale(.97); }
+.help-pop-leave-to { opacity: 0; transform: translateY(-4px) scale(0.97); }
 
 @media (prefers-reduced-motion: reduce) {
   .setting-help-trigger,
   .help-pop-enter-active,
-  .help-pop-leave-active { transition-duration: .01ms; }
+  .help-pop-leave-active { transition-duration: 0.01ms; }
 }
 </style>

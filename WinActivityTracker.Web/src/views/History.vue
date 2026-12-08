@@ -46,7 +46,13 @@
           <div
             class="timeline-chart-wrap"
             :class="[rangeMotionClass, { 'is-dragging': timelineDragging }]"
-            :style="{ '--range-motion-origin': rangeMotionOrigin, '--timeline-plot-left': focusedProcess || timelineViewMode !== 'process' ? '220px' : '20px' }"
+            :style="{
+              '--range-motion-origin': rangeMotionOrigin,
+              '--timeline-plot-left': `${timelinePlotLeft}px`,
+              '--timeline-plot-right': `${timelinePlotRight}px`,
+              '--timeline-plot-top': `${timelinePlotTop}px`,
+              '--timeline-footer-height': `${timelineFooterHeight}px`,
+            }"
             @wheel="onTimelineWheel"
             @pointerdown="onTimelinePointerDown"
             @pointermove="onTimelinePointerMove"
@@ -117,7 +123,7 @@
           </div>
 
           <div class="timeline-view-controls">
-            <select v-model="timelineViewMode" :aria-label="t('history.view.mode')">
+            <select v-model="timelineViewMode" class="memphis-select" :aria-label="t('history.view.mode')">
               <option value="process">{{ t('history.view.process') }}</option>
               <option value="tag">{{ t('history.view.tag') }}</option>
               <option value="processFilter">{{ t('history.view.processFilter') }}</option>
@@ -208,7 +214,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { toLocalTime, parseUtcTs, toLocalDateString, toLocalDatetimeString, fmtShortDur } from '../utils/time.js'
 import { mergeByProcessName } from '../utils/process.js'
 import { inferIdleGaps, mergeTimePeriods, subtractTimePeriods } from '../utils/intervals.js'
-import { mergePixelIntervals, withAlpha } from '../utils/chart.js'
+import { mergePixelIntervals, withAlpha, harmonizeChartColor } from '../utils/chart.js'
 import { escapeHtml } from '../utils/html.js'
 import { useI18n } from '../i18n/index.js'
 import { useTheme } from '../composables/useTheme.js'
@@ -223,7 +229,7 @@ import { Check, ChevronLeft, ChevronRight, Focus, ScanSearch, X } from '@lucide/
 
 const apiBase = inject('apiBase')
 const { t, locale } = useI18n()
-const { isDark } = useTheme()
+const { isDark, uiStyle, activeThemeId, overrides } = useTheme()
 const route = useRoute()
 const router = useRouter()
 
@@ -235,7 +241,6 @@ let activeLoadController = null
 const THREE_HOURS_MS = 3 * 60 * 60 * 1000
 const TWO_MIN_MS = 2 * 60 * 1000
 const PREFETCH_MAX_MS = 3 * 24 * 60 * 60 * 1000
-const DEFAULT_CHART_HEIGHT = 440
 const DRAG_PREVIEW_INTERVAL_MS = 32
 
 const startDate = ref(new Date(Date.now() - THREE_HOURS_MS))
@@ -269,6 +274,10 @@ let renderedRangeMax = 0
 
 // The existing canvas stays visible while a range request is in flight. A
 // short, directional retreat makes the changed edge immediately legible.
+const timelinePlotLeft = ref(24)
+const timelinePlotRight = ref(24)
+const timelinePlotTop = ref(16)
+const timelineFooterHeight = ref(58)
 const rangeMotionClass = ref('')
 const rangeMotionOrigin = ref('50% 50%')
 const timelineDragging = ref(false)
@@ -501,12 +510,12 @@ onMounted(async () => {
 
 })
 
-// Watch for theme changes and re-render timeline
-watch(isDark, () => {
+// Watch for theme or design-system changes and re-render timeline
+watch([isDark, activeThemeId, uiStyle, overrides], () => {
   if (timeline.value && timeline.value.length > 0) {
     renderTimeline()
   }
-})
+}, { flush: 'post' })
 
 // The picker can flip to an invalid range (easter egg replaces the chart div)
 // while a load is in flight; the load's renderTimeline then bails on the
@@ -1254,8 +1263,8 @@ function onTimelineWheel(event) {
 
   const rect = el.getBoundingClientRect()
   const localX = event.clientX - rect.left
-  const plotLeft = focusedProcess.value || timelineViewMode.value !== 'process' ? 220 : 20
-  const plotRight = rect.width - 40
+  const plotLeft = timelinePlotLeft.value
+  const plotRight = rect.width - timelinePlotRight.value
   // The label gutters and empty side margins belong to normal page scrolling.
   // Only a wheel gesture over the actual time plot is interpreted as zoom.
   if (localX < plotLeft || localX > plotRight) return
@@ -1975,11 +1984,25 @@ async function renderTimeline(myLoadId) {
 
   console.log(`${allProcessNames.length} Top-15 processes across ${dayStats.size} days, ${rowCount} stable rows`)
 
-  // Quiet ranges still keep the normal canvas height. This prevents the card
-  // from jumping upward when a drag lands on sleep/idle-only data.
-  const namedRowsHeight = showRowLabels ? Math.min(5000, Math.max(DEFAULT_CHART_HEIGHT, rowCount * 30 + 90)) : DEFAULT_CHART_HEIGHT
-  timelineChartRef.value.style.height = `${namedRowsHeight}px`
-  if (timelineChart && !timelineChart.isDisposed()) timelineChart.resize({ height: namedRowsHeight })
+  // 按实际行标签文本长度自适应左侧留白，避免媒体单行或短标签左侧空出大段空白
+  const rotatedXAxis = rangeInDays > 3
+  const estimateLabelWidth = (text) => {
+    let width = 0
+    for (const ch of String(text ?? '')) {
+      if (ch.charCodeAt(0) > 0x2E7F) width += 13
+      else if (/[A-ZMW@#%&]/.test(ch)) width += 8.2
+      else width += 7.2
+    }
+    return width
+  }
+  const chartWidth = timelineChartRef.value?.clientWidth || 1200
+  const maxLabelGutter = chartWidth < 560 ? 140 : 220
+  const maxLabelPx = processList.reduce((max, label) => Math.max(max, estimateLabelWidth(label)), 0)
+  const plotLeft = showRowLabels
+    ? Math.round(Math.max(80, Math.min(maxLabelGutter, maxLabelPx + 32)))
+    : (rotatedXAxis ? 40 : 24)
+  const plotRight = rotatedXAxis ? 36 : 24
+  const gridTop = focusedProcess.value ? 26 : 16
 
   // Step 3.5: Fetch colors for all processes (time-aware — use range start date).
   // Keep the time-aware cache key so historical tag colors remain exact.
@@ -2009,13 +2032,13 @@ async function renderTimeline(myLoadId) {
   const processColors = await Promise.all(colorPromises)
   const colorMap = {}
   allProcessNames.forEach((name, idx) => {
-    colorMap[name] = processColors[idx]
+    colorMap[name] = harmonizeChartColor(processColors[idx], isDark.value)
   })
   const tagColorMap = {}
   for (const tag of allTags) {
     const stats = tagProcessDurations.get(tag)
     const dominant = stats ? [...stats].sort((a, b) => b[1] - a[1])[0]?.[0] : null
-    tagColorMap[tag] = dominant ? colorMap[dominant] : '#8A8F9D'
+    tagColorMap[tag] = dominant ? colorMap[dominant] : harmonizeChartColor('#8A8F9D', isDark.value)
   }
 
   console.log('Rendering', parsedTimeline.length, `records (${useDailyTop ? 'daily' : 'range'} Top 15)`)
@@ -2178,7 +2201,7 @@ async function renderTimeline(myLoadId) {
   // cluster/day, while zoomed ranges naturally split into smaller runs.
   const durationLabels = []
   if (focusedProcess.value && focusedWindows.length) {
-    const plotWidth = Math.max(240, (timelineChartRef.value?.clientWidth || 1200) - (focusedProcess.value ? 260 : 60))
+    const plotWidth = Math.max(240, chartWidth - (plotLeft + plotRight))
     const mergeGap = Math.max(5 * 60 * 1000, (xAxisMax - xAxisMin) * (78 / plotWidth))
     const byProcess = new Map()
     for (const item of focusedWindows) {
@@ -2353,7 +2376,7 @@ async function renderTimeline(myLoadId) {
       const sessionStart = Math.max(xAxisMin, parseUtcTs(session.startTime).getTime())
       const sessionEnd = Math.min(xAxisMax, session.endTime ? parseUtcTs(session.endTime).getTime() : xAxisMax)
       if (!(sessionEnd > sessionStart)) continue
-      const color = colorMap[relationRow.name] || '#6B7FD7'
+      const color = colorMap[relationRow.name] || harmonizeChartColor('#6B7FD7', isDark.value)
       backgroundWindows.push({
         name: relationRow.name,
         value: [relationRow.row, sessionStart, sessionEnd, 0],
@@ -2367,8 +2390,9 @@ async function renderTimeline(myLoadId) {
 
   console.log('Created', backgroundWindows.length, 'background window chart items')
 
-  const defaultMediaColor = getComputedStyle(document.documentElement)
+  const rawMediaColor = getComputedStyle(document.documentElement)
     .getPropertyValue('--primary-color').trim() || '#6B7FD7'
+  const defaultMediaColor = harmonizeChartColor(rawMediaColor, isDark.value)
   const mediaWindows = mediaMode.value
     ? mediaSessions.value
         .filter(item => item.playbackStatus !== 'SystemSleep')
@@ -2460,10 +2484,41 @@ async function renderTimeline(myLoadId) {
     })
   }
 
+  // 按实际行数与底部状态带动态计算画布高度，避免单行/少量行撑出大块空白；
+  // 并将空闲/休眠带明确隔离在时间刻度下方，防止与时间轴文字重叠或裁切
+  const hasStatusStrip = idleAreas.length > 0 || sleepAreas.length > 0
+  const statusStripHeight = 18
+  const statusStripBottom = 8
+  const gridBottom = hasStatusStrip
+    ? (rotatedXAxis ? 78 : 58)
+    : (rotatedXAxis ? 52 : 34)
+  const baseRowHeight = showRowLabels ? 30 : 26
+  let plotHeight
+  if (rowCount === 0) {
+    plotHeight = 96
+  } else if (rowCount === 1) {
+    plotHeight = 76
+  } else if (rowCount <= 4) {
+    plotHeight = rowCount * 44
+  } else {
+    plotHeight = Math.max(rowCount * baseRowHeight, 4 * 44)
+  }
+  const chartHeight = Math.min(5000, Math.round(gridTop + gridBottom + plotHeight))
+  timelinePlotLeft.value = plotLeft
+  timelinePlotRight.value = plotRight
+  timelinePlotTop.value = gridTop
+  timelineFooterHeight.value = gridBottom
+  timelineChartRef.value.style.height = `${chartHeight}px`
+  if (timelineChart && !timelineChart.isDisposed()) timelineChart.resize({ height: chartHeight })
+
   if (!timelineChart) {
     // Dirty-rect rendering is unreliable for custom-series geometry after an
     // axis-only range update: bars may stay blank until a hover repaints them.
-    timelineChart = echarts.init(timelineChartRef.value, null, { renderer: 'canvas', useDirtyRect: false })
+    timelineChart = echarts.init(timelineChartRef.value, null, {
+      renderer: 'canvas',
+      useDirtyRect: false,
+      devicePixelRatio: Math.max(window.devicePixelRatio || 1, 2),
+    })
     timelineChart.on('mouseover', onTimelineMouseOver)
     timelineChart.on('mouseout', onTimelineMouseOut)
     const openBarMenu = params => {
@@ -2497,11 +2552,13 @@ async function renderTimeline(myLoadId) {
   const computedStyle = getComputedStyle(document.documentElement)
   const tooltipBg = computedStyle.getPropertyValue('--surface-card').trim()
   surfaceCard = tooltipBg
-  const tooltipBorder = computedStyle.getPropertyValue('--primary-color').trim()
   const tooltipText = computedStyle.getPropertyValue('--text-color').trim()
+  const textSecondary = computedStyle.getPropertyValue('--text-color-secondary').trim() || tooltipText
   const secondaryColor = computedStyle.getPropertyValue('--secondary-color').trim()
   const borderColor = computedStyle.getPropertyValue('--border-color').trim()
   const surface200 = computedStyle.getPropertyValue('--surface-200').trim()
+  const fontSans = computedStyle.getPropertyValue('--ui-font-sans').trim() || 'sans-serif'
+  const fontMono = computedStyle.getPropertyValue('--ui-font-mono').trim() || 'monospace'
 
   function renderIdleRect(params, api) {
     const startX = api.coord([api.value(0), 0])[0]
@@ -2513,14 +2570,15 @@ async function renderTimeline(myLoadId) {
       type: 'rect',
       shape: {
         x: startX,
-        y: centerY - rowH * 0.4,
+        y: centerY - rowH * 0.36,
         width: Math.max(endX - startX, 2),
-        height: rowH * 0.8,
+        height: rowH * 0.72,
+        r: 4,
       },
       style: {
-        fill: 'rgba(128, 128, 128, 0.15)',
+        fill: withAlpha(secondaryColor, 0.14),
         stroke: secondaryColor,
-        lineWidth: 2,
+        lineWidth: 1.5,
         lineDash: [],
       },
     }
@@ -2536,15 +2594,16 @@ async function renderTimeline(myLoadId) {
       type: 'rect',
       shape: {
         x: startX,
-        y: centerY - rowH * 0.4,
+        y: centerY - rowH * 0.36,
         width: Math.max(endX - startX, 2),
-        height: rowH * 0.8,
+        height: rowH * 0.72,
+        r: 4,
       },
       style: {
-        fill: 'rgba(128, 128, 128, 0.12)',
+        fill: withAlpha(secondaryColor, 0.08),
         stroke: secondaryColor,
-        lineWidth: 2,
-        lineDash: [8, 4],
+        lineWidth: 1.5,
+        lineDash: [6, 4],
       },
     }
   }
@@ -2553,18 +2612,19 @@ async function renderTimeline(myLoadId) {
     const start = api.coord([api.value(1), api.value(0)])
     const end = api.coord([api.value(2), api.value(0)])
     const rowHeight = api.size([0, 1])[1]
+    const barHeight = Math.min(26, rowHeight * 0.6)
     return {
       type: 'text',
       silent: true,
       x: (start[0] + end[0]) / 2,
-      y: start[1] - rowHeight * 0.37,
+      y: start[1] - barHeight / 2 - 4,
       style: {
         text: fmtShortDur(api.value(3)),
         fill: tooltipText,
         stroke: tooltipBg,
         lineWidth: 3,
         paintOrder: 'stroke',
-        font: "600 12px 'Ubuntu Mono'",
+        font: `600 11px ${fontMono}`,
         align: 'center',
         verticalAlign: 'bottom',
       },
@@ -2580,17 +2640,17 @@ async function renderTimeline(myLoadId) {
     progressiveThreshold: 500,
     grid: [
       {
-        left: showRowLabels ? 220 : 20,
-        right: 40,
-        top: 40,
-        bottom: 40,
-        containLabel: !showRowLabels,
+        left: plotLeft,
+        right: plotRight,
+        top: gridTop,
+        bottom: gridBottom,
+        containLabel: false,
       },
       {
-        left: showRowLabels ? 220 : 20,
-        right: 40,
-        height: 32,
-        bottom: 4,
+        left: plotLeft,
+        right: plotRight,
+        height: hasStatusStrip ? statusStripHeight : 0,
+        bottom: statusStripBottom,
         containLabel: false,
       },
     ],
@@ -2601,16 +2661,25 @@ async function renderTimeline(myLoadId) {
         min: xAxisMin,
         max: xAxisMax,
         axisLabel: {
-          color: tooltipText,
+          color: textSecondary,
+          fontFamily: fontSans,
           fontWeight: 600,
+          fontSize: 12,
           formatter: timeFormatter,
-          rotate: rangeInDays > 3 ? 15 : 0,
+          rotate: rotatedXAxis ? 15 : 0,
+          hideOverlap: true,
         },
         axisLine: {
-          lineStyle: { color: borderColor, width: 2 },
+          show: true,
+          lineStyle: { color: borderColor, width: 1 },
+        },
+        axisTick: {
+          show: true,
+          lineStyle: { color: borderColor },
         },
         splitLine: {
-          lineStyle: { type: 'dashed', color: surface200 },
+          show: true,
+          lineStyle: { type: 'dashed', color: withAlpha(borderColor, isDark.value ? 0.34 : 0.45) },
         },
       },
       {
@@ -2632,18 +2701,28 @@ async function renderTimeline(myLoadId) {
         axisLabel: {
           show: showRowLabels,
           color: tooltipText,
-          fontFamily: 'Ubuntu Mono',
-          fontWeight: 600,
-          width: 195,
+          fontFamily: fontSans,
+          fontWeight: 500,
+          fontSize: 12,
+          width: Math.max(52, plotLeft - 22),
           overflow: 'truncate',
-          textBorderColor: tooltipBg,
-          textBorderWidth: 2,
-          margin: 13,
+          margin: 12,
           interval: 0,
         },
-        axisLine: { show: showRowLabels, lineStyle: { color: surface200, width: 1 } },
-        axisTick: { show: showRowLabels, length: 12, lineStyle: { color: tooltipText, width: 1 } },
-        splitLine: { show: showRowLabels, lineStyle: { color: surface200, type: 'dashed', width: 1 } },
+        axisLine: { show: showRowLabels, lineStyle: { color: borderColor, width: 1 } },
+        axisTick: { show: false },
+        splitArea: {
+          show: true,
+          areaStyle: {
+            color: isDark.value
+              ? ['rgba(255, 255, 255, 0.032)', 'rgba(255, 255, 255, 0)']
+              : ['rgba(15, 23, 42, 0.028)', 'rgba(15, 23, 42, 0)'],
+          },
+        },
+        splitLine: {
+          show: true,
+          lineStyle: { color: withAlpha(borderColor, isDark.value ? 0.24 : 0.34), type: 'dashed', width: 1 },
+        },
       },
       {
         type: 'category',
@@ -2724,11 +2803,12 @@ async function renderTimeline(myLoadId) {
     tooltip: {
       ...chartTooltip(timelineChartRef),
       backgroundColor: tooltipBg,
-      borderColor: tooltipBorder,
-      borderWidth: 2,
+      borderColor: borderColor,
+      borderWidth: 1,
       textStyle: {
         color: tooltipText,
-        fontFamily: 'Ubuntu Mono',
+        fontFamily: fontSans,
+        fontSize: 13,
       },
       formatter: (params) => {
         const data = params.data
@@ -2743,14 +2823,14 @@ async function renderTimeline(myLoadId) {
 
         if (data._processSession) {
           const session = data._processSession
-          return `<div style="font-weight:600;margin-bottom:4px;font-family:'Ubuntu Mono';color:${tooltipText};-webkit-text-stroke:.3px ${tooltipBg};paint-order:stroke fill;">${escapeHtml(session.displayName || session.processName)} #${session.processId}</div>
+          return `<div style="font-weight:600;margin-bottom:4px;color:${tooltipText};">${escapeHtml(session.displayName || session.processName)} #${session.processId}</div>
                   <div style="color:var(--surface-500);">${toLocalTime(session.startTime)} — ${session.endTime ? toLocalTime(session.endTime) : t('history.status.now')}</div>`
         }
 
         if (data._bgSession) {
           const s = data._bgSession
           const status = s.closeTime ? t('history.status.closed') : t('history.status.running')
-          return `<div style="font-weight:600;margin-bottom:4px;font-family:'Ubuntu Mono';color:${tooltipText};-webkit-text-stroke:.3px ${tooltipBg};paint-order:stroke fill;">${escapeHtml(s.displayName || s.processName)}</div>
+          return `<div style="font-weight:600;margin-bottom:4px;color:${tooltipText};">${escapeHtml(s.displayName || s.processName)}</div>
                   <div style="font-size:0.9em;">${escapeHtml(s.windowTitle)}</div>
                   <div style="margin-top:4px;color:var(--surface-500);">
                     ${toLocalTime(s.openTime)} - ${s.closeTime ? toLocalTime(s.closeTime) : t('history.status.now')}
@@ -2758,7 +2838,7 @@ async function renderTimeline(myLoadId) {
                   <div style="font-size:0.85em;color:var(--surface-400);">${escapeHtml(t('history.status.background'))} · ${escapeHtml(status)}</div>`
         }
 
-        return `<div style="font-weight:600;margin-bottom:4px;font-family:'Ubuntu Mono';color:${tooltipText};-webkit-text-stroke:.3px ${tooltipBg};paint-order:stroke fill;">${escapeHtml(data.displayName || data.processName)}</div>
+        return `<div style="font-weight:600;margin-bottom:4px;color:${tooltipText};">${escapeHtml(data.displayName || data.processName)}</div>
                 <div style="font-size:0.9em;">${escapeHtml(data.windowTitle)}</div>
                 <div style="margin-top:4px;color:var(--primary-color);">
                   ${toLocalTime(data.timestamp)} · ${fmtShortDur(data.durationSeconds)}
@@ -2815,8 +2895,8 @@ function renderBar(params, api) {
     // Render as a regular bar (focused window)
     const rowHeight = api.size([0, 1])[1]
     const height = isMedia
-      ? Math.max(8, Math.min(20, rowHeight * .22))
-      : rowHeight * 0.6
+      ? Math.max(12, Math.min(22, rowHeight * 0.28))
+      : Math.min(26, rowHeight * 0.6)
     // Remember it so the hover dimmer paints rects of exactly this height
     // (row counts vary, so api.size is the only correct source).
     if (!isMedia) lastFocusedBarH = height
@@ -2850,7 +2930,9 @@ function renderBar(params, api) {
       ],
     }
   }
-  return { type: 'rect', name: 'repair-data-bar', shape: clippedShape, style: api.style() }
+  const barRadius = isBackground ? 0 : (isMedia ? 4 : (uiStyle.value === 'md3' ? 5 : 3))
+  const finalShape = barRadius ? { ...clippedShape, r: Math.min(barRadius, clippedShape.width / 2, clippedShape.height / 2) } : clippedShape
+  return { type: 'rect', name: 'repair-data-bar', shape: finalShape, style: api.style() }
 }
 </script>
 

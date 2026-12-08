@@ -1,56 +1,327 @@
-// Theme Management Composable
-// Reads theme definitions from src/styles/theme.config.js and applies them to
-// :root as CSS custom properties at runtime.
-//
-// User preferences (color scheme, dark mode, page transition, auto-color) are
-// persisted to localStorage under `theme-settings`.
-//
-// To change theme colors, edit theme.config.js — no rebuild needed.
-import { useActivityDay } from './useActivityDay.js'
-import { activityDayStart, summaryQuery } from '../utils/activityDay.js'
+// Theme & Design-System Management Composable
+// Manages dual UI design languages (Windows 11 Fluent 2 & Material Design 3),
+// appearance modes ('system' | 'light' | 'dark' | 'schedule'), Fluent surface
+// opacity, curated palettes, custom palettes, and scheduled Light/Dark switches.
+// All surface tokens are resolved as concrete hex values so both CSS and
+// ECharts Canvas rendering stay 100% synchronized.
 import { ref, computed, watch } from 'vue'
 import {
   THEMES,
+  UI_STYLES,
+  LEGACY_THEME_MAP,
   STATUS_COLORS,
+  DEFAULT_UI_STYLE,
   DEFAULT_LIGHT_THEME,
   DEFAULT_DARK_THEME,
 } from '../styles/theme.config.js'
 
 const STORAGE_KEY = 'theme-settings'
+const COLOR_MODES = new Set(['system', 'light', 'dark', 'schedule'])
+const DEFAULT_LIGHT_START = '07:00'
+const DEFAULT_DARK_START = '19:00'
+// 默认背景透明度 20%（0% = 完全不透明，100% = 背景完全透明 + 亚克力毛玻璃）
+const DEFAULT_FLUENT_TRANSPARENCY = 20
+
+const ACRYLIC_NOISE_URI =
+  `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='0.032'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='128' height='128' filter='url(%23n)'/%3E%3C/svg%3E")`
+
+function clampTransparency(value) {
+  const num = Number(value)
+  if (!Number.isFinite(num)) return DEFAULT_FLUENT_TRANSPARENCY
+  return Math.max(0, Math.min(100, Math.round(num)))
+}
+
+function normalizeTimeString(value, fallback) {
+  const match = /^(\d{2}):(\d{2})$/.exec(String(value || '').trim())
+  if (!match) return fallback
+  const hours = Number(match[1])
+  const minutes = Number(match[2])
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return fallback
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`
+}
+
+function timeToMinutes(value, fallbackMinutes) {
+  const match = /^(\d{2}):(\d{2})$/.exec(String(value || ''))
+  if (!match) return fallbackMinutes
+  return Number(match[1]) * 60 + Number(match[2])
+}
+
+function currentLocalMinutes() {
+  const now = new Date()
+  return now.getHours() * 60 + now.getMinutes()
+}
+
+function isScheduledDarkAt(nowMin, lightStartStr, darkStartStr) {
+  const lightMin = timeToMinutes(lightStartStr, 420)
+  const darkMin = timeToMinutes(darkStartStr, 1140)
+  if (lightMin === darkMin) return false
+  if (lightMin < darkMin) return nowMin < lightMin || nowMin >= darkMin
+  return nowMin >= darkMin && nowMin < lightMin
+}
+
+// ---------- OS color-scheme listener ----------
+const mediaQuery = typeof window !== 'undefined' && window.matchMedia
+  ? window.matchMedia('(prefers-color-scheme: dark)')
+  : null
+const systemPrefersDark = ref(mediaQuery ? mediaQuery.matches : false)
 
 // ---------- shared reactive state ----------
-const isDark = ref(false)
+const uiStyle = ref(DEFAULT_UI_STYLE)        // 'fluent' | 'md3'
+const colorMode = ref('system')              // 'system' | 'light' | 'dark' | 'schedule'
+const scheduleLightStart = ref(DEFAULT_LIGHT_START)
+const scheduleDarkStart = ref(DEFAULT_DARK_START)
+const nowMinutes = ref(currentLocalMinutes())
+let scheduleTimer = null
+// 背景透明度 0..100 (%)：0% = 完全不透明，100% = 背景完全透明
+const fluentOpacity = ref(DEFAULT_FLUENT_TRANSPARENCY)
 const lightTheme = ref(DEFAULT_LIGHT_THEME)
 const darkTheme = ref(DEFAULT_DARK_THEME)
-const autoColor = ref(false)
-const autoColorStatus = ref('idle')
-let autoRevision = 0
-let autoController = null
 const pageTransition = ref('slide')          // 'slide' | 'geometric'
-// User overrides keyed by CSS variable name, e.g. { 'primary-color': '#abcdef' }
 const overrides = ref({})
 const customThemes = ref({ light: null, dark: null })
 
-// ---------- load persisted settings ----------
-if (typeof window !== 'undefined') {
-  const stored = localStorage.getItem(STORAGE_KEY)
-  if (stored) {
-    try {
-      const s = JSON.parse(stored)
-      isDark.value = s.isDark ?? false
-      lightTheme.value = s.lightTheme ?? DEFAULT_LIGHT_THEME
-      darkTheme.value = s.darkTheme ?? DEFAULT_DARK_THEME
-      autoColor.value = s.autoColor ?? false
-      pageTransition.value = s.pageTransition ?? 'slide'
-      overrides.value = s.overrides ?? {}
-      customThemes.value = normalizeCustomThemes(s.customThemes)
-      const legacyPalette = normalizePalette(s.customPalette)
-      if (!customThemes.value.light && legacyPalette) {
-        customThemes.value = { ...customThemes.value, light: { name: 'Custom', colors: legacyPalette } }
-      }
-    } catch (e) {
-      console.warn('Failed to parse theme settings:', e)
+const isDark = computed(() => {
+  if (colorMode.value === 'system') return systemPrefersDark.value
+  if (colorMode.value === 'schedule') {
+    return isScheduledDarkAt(nowMinutes.value, scheduleLightStart.value, scheduleDarkStart.value)
+  }
+  return colorMode.value === 'dark'
+})
+
+function syncScheduleTicker() {
+  if (scheduleTimer) {
+    clearTimeout(scheduleTimer)
+    scheduleTimer = null
+  }
+  if (typeof window === 'undefined' || colorMode.value !== 'schedule') return
+  nowMinutes.value = currentLocalMinutes()
+  const now = new Date()
+  const delay = (60 - now.getSeconds()) * 1000 - now.getMilliseconds() + 200
+  scheduleTimer = window.setTimeout(syncScheduleTicker, Math.max(500, delay))
+}
+
+function resolveThemeId(id, fallback) {
+  if (!id) return fallback
+  const mapped = LEGACY_THEME_MAP[id] || id
+  if (THEMES[mapped] || mapped === 'custom-light' || mapped === 'custom-dark') return mapped
+  return fallback
+}
+
+function hydrateFromStorage(raw) {
+  if (!raw) return
+  try {
+    const s = JSON.parse(raw)
+    uiStyle.value = UI_STYLES[s.uiStyle] ? s.uiStyle : DEFAULT_UI_STYLE
+    if (COLOR_MODES.has(s.colorMode)) {
+      colorMode.value = s.colorMode
+    } else if (typeof s.isDark === 'boolean') {
+      colorMode.value = s.isDark ? 'dark' : 'light'
+    } else {
+      colorMode.value = 'system'
     }
+    scheduleLightStart.value = normalizeTimeString(s.scheduleLightStart, DEFAULT_LIGHT_START)
+    scheduleDarkStart.value = normalizeTimeString(s.scheduleDarkStart, DEFAULT_DARK_START)
+    if (s.fluentTransparency !== undefined) {
+      fluentOpacity.value = clampTransparency(s.fluentTransparency)
+    } else if (s.fluentOpacity !== undefined && Number.isFinite(Number(s.fluentOpacity))) {
+      // 兼容旧版 40..100 不透明度存储，自动换算为 0..100 背景透明度
+      fluentOpacity.value = clampTransparency(100 - Number(s.fluentOpacity))
+    } else {
+      fluentOpacity.value = DEFAULT_FLUENT_TRANSPARENCY
+    }
+    lightTheme.value = resolveThemeId(s.lightTheme, DEFAULT_LIGHT_THEME)
+    darkTheme.value = resolveThemeId(s.darkTheme, DEFAULT_DARK_THEME)
+    pageTransition.value = s.pageTransition ?? 'slide'
+    overrides.value = s.autoColor ? {} : (s.overrides ?? {})
+    customThemes.value = normalizeCustomThemes(s.customThemes)
+    const legacyPalette = normalizePalette(s.customPalette)
+    if (!customThemes.value.light && legacyPalette) {
+      customThemes.value = { ...customThemes.value, light: { name: 'Custom', colors: legacyPalette } }
+    }
+  } catch (e) {
+    console.warn('Failed to parse theme settings:', e)
+  }
+}
+
+if (typeof window !== 'undefined') {
+  hydrateFromStorage(localStorage.getItem(STORAGE_KEY))
+  syncScheduleTicker()
+
+  mediaQuery?.addEventListener('change', (event) => {
+    systemPrefersDark.value = event.matches
+  })
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && colorMode.value === 'schedule') syncScheduleTicker()
+    })
+  }
+
+  window.addEventListener('storage', (event) => {
+    if (event.key === STORAGE_KEY && event.newValue) {
+      suppressSave = true
+      hydrateFromStorage(event.newValue)
+      syncScheduleTicker()
+      applyTheme()
+      suppressSave = false
+    }
+  })
+}
+
+let suppressSave = false
+
+// ---------- color math helpers (concrete #RRGGBB for CSS + ECharts Canvas) ----------
+function parseHex(hex) {
+  const clean = String(hex || '').trim()
+  const match = /^#([0-9a-f]{6})$/i.exec(clean)
+  if (!match) return [0, 103, 192]
+  const n = parseInt(match[1], 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+}
+
+function toHex(r, g, b) {
+  const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)))
+  return '#' + [clamp(r), clamp(g), clamp(b)]
+    .map(v => v.toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase()
+}
+
+function mixHex(baseHex, tintHex, weight) {
+  const [r1, g1, b1] = parseHex(baseHex)
+  const [r2, g2, b2] = parseHex(tintHex)
+  const w = Math.max(0, Math.min(1, weight))
+  return toHex(r1 + (r2 - r1) * w, g1 + (g2 - g1) * w, b1 + (b2 - b1) * w)
+}
+
+function relativeLuminance(hex) {
+  const rgb = parseHex(hex).map(v => {
+    const c = v / 255
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722
+}
+
+function contrastRatio(hexA, hexB) {
+  const l1 = relativeLuminance(hexA)
+  const l2 = relativeLuminance(hexB)
+  const lighter = Math.max(l1, l2)
+  const darker = Math.min(l1, l2)
+  return (lighter + 0.05) / (darker + 0.05)
+}
+
+function foreground(bgHex) {
+  const blackContrast = contrastRatio(bgHex, '#111111')
+  const whiteContrast = contrastRatio(bgHex, '#FFFFFF')
+  return blackContrast > whiteContrast ? '#111111' : '#FFFFFF'
+}
+
+function ensureContainerInk(accentHex, containerBg, isDarkMode) {
+  const candidate = isDarkMode
+    ? mixHex('#FFFFFF', accentHex, 0.22)
+    : mixHex('#12101A', accentHex, 0.58)
+  if (contrastRatio(candidate, containerBg) >= 4.5) return candidate
+  return isDarkMode ? '#FFFFFF' : '#111111'
+}
+
+function computeDesignSurfaces(style, dark, primary, secondary) {
+  if (style === 'md3') {
+    if (dark) {
+      const primaryContainer = mixHex('#201D2A', primary, 0.34)
+      const secondaryContainer = mixHex('#201D2A', secondary, 0.30)
+      return {
+        'surface-ground': mixHex('#131317', primary, 0.055),
+        'surface-card': mixHex('#1C1B22', primary, 0.085),
+        'surface-elevated': mixHex('#25242D', primary, 0.115),
+        'surface-100': mixHex('#222129', primary, 0.105),
+        'surface-200': mixHex('#2C2B35', primary, 0.13),
+        'surface-300': mixHex('#444250', primary, 0.16),
+        'surface-400': '#ABA6B5',
+        'surface-500': '#C9C4D0',
+        'text-color': '#E7E1E8',
+        'text-color-secondary': '#C8C3CE',
+        'border-color': mixHex('#494552', primary, 0.18),
+        'primary-container': primaryContainer,
+        'on-primary-container': ensureContainerInk(primary, primaryContainer, true),
+        'secondary-container': secondaryContainer,
+        'on-secondary-container': ensureContainerInk(secondary, secondaryContainer, true),
+        'settings-input-bg': mixHex('#212028', primary, 0.10),
+        'settings-input-text': '#E7E1E8',
+        'settings-input-placeholder': '#A39EAD',
+      }
+    }
+    const primaryContainer = mixHex('#FFFFFF', primary, 0.17)
+    const secondaryContainer = mixHex('#FFFFFF', secondary, 0.18)
+    // Material Design 3 浅色模式采用纯白画布，由柔和色调的 Surface Container 卡片建立层次
+    return {
+      'surface-ground': '#FFFFFF',
+      'surface-card': mixHex('#F7F7F9', primary, 0.032),
+      'surface-elevated': '#FFFFFF',
+      'surface-100': mixHex('#EFEFF3', primary, 0.045),
+      'surface-200': mixHex('#E6E6EC', primary, 0.065),
+      'surface-300': mixHex('#CACAD4', primary, 0.09),
+      'surface-400': '#686372',
+      'surface-500': '#49454F',
+      'text-color': '#1C1B1F',
+      'text-color-secondary': '#49454F',
+      'border-color': mixHex('#D4D4DC', primary, 0.10),
+      'primary-container': primaryContainer,
+      'on-primary-container': ensureContainerInk(primary, primaryContainer, false),
+      'secondary-container': secondaryContainer,
+      'on-secondary-container': ensureContainerInk(secondary, secondaryContainer, false),
+      'settings-input-bg': '#FFFFFF',
+      'settings-input-text': '#1C1B1F',
+      'settings-input-placeholder': '#6E6A77',
+    }
+  }
+
+  // Windows 11 Fluent 2 surfaces (Mica + Layer Fill hierarchy)
+  if (dark) {
+    const primaryContainer = mixHex('#202020', primary, 0.24)
+    const secondaryContainer = mixHex('#202020', secondary, 0.22)
+    return {
+      'surface-ground': '#202020',
+      'surface-card': '#2B2B2B',
+      'surface-elevated': '#323232',
+      'surface-100': '#2F2F2F',
+      'surface-200': '#3B3B3B',
+      'surface-300': '#515151',
+      'surface-400': '#A0A0A0',
+      'surface-500': '#CFCFCF',
+      'text-color': '#F5F5F5',
+      'text-color-secondary': '#B6B6B6',
+      'border-color': '#3D3D3D',
+      'primary-container': primaryContainer,
+      'on-primary-container': ensureContainerInk(primary, primaryContainer, true),
+      'secondary-container': secondaryContainer,
+      'on-secondary-container': ensureContainerInk(secondary, secondaryContainer, true),
+      'settings-input-bg': '#272727',
+      'settings-input-text': '#F5F5F5',
+      'settings-input-placeholder': '#9E9E9E',
+    }
+  }
+
+  const primaryContainer = mixHex('#FFFFFF', primary, 0.11)
+  const secondaryContainer = mixHex('#FFFFFF', secondary, 0.12)
+  return {
+    'surface-ground': '#F3F3F3',
+    'surface-card': '#FFFFFF',
+    'surface-elevated': '#FCFCFC',
+    'surface-100': '#F7F7F7',
+    'surface-200': '#EAEAEA',
+    'surface-300': '#D2D2D2',
+    'surface-400': '#616161',
+    'surface-500': '#5C5C5C',
+    'text-color': '#1A1A1A',
+    'text-color-secondary': '#5C5C5C',
+    'border-color': '#E4E4E4',
+    'primary-container': primaryContainer,
+    'on-primary-container': ensureContainerInk(primary, primaryContainer, false),
+    'secondary-container': secondaryContainer,
+    'on-secondary-container': ensureContainerInk(secondary, secondaryContainer, false),
+    'settings-input-bg': '#FFFFFF',
+    'settings-input-text': '#1A1A1A',
+    'settings-input-placeholder': '#6E6E6E',
   }
 }
 
@@ -67,74 +338,121 @@ const availableThemes = computed(() => {
 })
 
 const activeTheme = computed(() =>
-  availableThemes.value[activeThemeId.value] ?? THEMES[DEFAULT_LIGHT_THEME]
+  availableThemes.value[activeThemeId.value]
+  ?? THEMES[isDark.value ? DEFAULT_DARK_THEME : DEFAULT_LIGHT_THEME]
 )
 
-// ---------- core: write CSS vars to :root ----------
+// ---------- core: write CSS vars, <meta>, & data-ui-style to :root ----------
 let prevThemeId = null
+let opacityRafId = 0
+let pendingOpacity = null
+
+function computeOpacityTokens(value, dark = isDark.value) {
+  const num = Number(value)
+  const transparency = Number.isFinite(num) ? Math.max(0, Math.min(100, num)) : DEFAULT_FLUENT_TRANSPARENCY
+  // 透明度 0% -> 背景不透明度 100%（完全实心）；透明度 100% -> 背景不透明度 0%（纯透明毛玻璃）
+  const fillAlpha = Math.max(0, Math.min(100, 100 - transparency))
+  const isOpaque = transparency < 0.5
+  const cardBlurPx = isOpaque ? 0 : Math.round(14 + (transparency / 100) * 14)
+  const navBlurPx = isOpaque ? 0 : Math.round(24 + (transparency / 100) * 16)
+  const flyoutBlurPx = isOpaque ? 0 : Math.round(26 + (transparency / 100) * 16)
+  const cardLuma = dark ? 'brightness(94%)' : 'brightness(103%)'
+  const navLuma = dark ? 'brightness(92%)' : 'brightness(104%)'
+  return {
+    'fluent-card-alpha': `${fillAlpha}%`,
+    'fluent-nav-alpha': `${fillAlpha}%`,
+    'fluent-flyout-alpha': `${fillAlpha}%`,
+    'fluent-card-blur': `${cardBlurPx}px`,
+    'fluent-nav-blur': `${navBlurPx}px`,
+    'fluent-flyout-blur': `${flyoutBlurPx}px`,
+    'fluent-card-blur-filter': isOpaque ? 'none' : `blur(${cardBlurPx}px) saturate(145%) ${cardLuma}`,
+    'fluent-nav-blur-filter': isOpaque ? 'none' : `blur(${navBlurPx}px) saturate(165%) ${navLuma}`,
+    'fluent-flyout-blur-filter': isOpaque ? 'none' : `blur(${flyoutBlurPx}px) saturate(170%) ${navLuma}`,
+    'fluent-acrylic-noise': isOpaque ? 'none' : ACRYLIC_NOISE_URI,
+  }
+}
+
+function applyOpacityVars(value) {
+  if (typeof document === 'undefined') return
+  const root = document.documentElement
+  for (const [key, val] of Object.entries(computeOpacityTokens(value, activeTheme.value.isDark))) {
+    root.style.setProperty(`--${key}`, val)
+  }
+}
 
 function applyTheme() {
   if (typeof document === 'undefined') return
 
   const theme = activeTheme.value
+  const style = UI_STYLES[uiStyle.value] ? uiStyle.value : DEFAULT_UI_STYLE
   const root = document.documentElement
 
-  // Swap theme-* class directly instead of scanning classList.
+  root.dataset.uiStyle = style
+
+  const metaScheme = document.querySelector('meta[name="color-scheme"]')
+  if (metaScheme) {
+    metaScheme.setAttribute('content', colorMode.value === 'system' ? 'light dark' : (theme.isDark ? 'dark' : 'light'))
+  }
+
   if (prevThemeId) root.classList.remove(`theme-${prevThemeId}`)
-  root.classList.remove('dark-mode')
+  root.classList.toggle('dark-mode', Boolean(theme.isDark))
   root.classList.add(`theme-${theme.id}`)
-  if (theme.isDark) root.classList.add('dark-mode')
   prevThemeId = theme.id
 
-  // Apply colors as CSS variables
-  for (const [key, value] of Object.entries(theme.colors)) {
+  const primary = overrides.value['primary-color'] || theme.colors['primary-color']
+  const secondary = overrides.value['secondary-color'] || theme.colors['secondary-color']
+  const accent = overrides.value['accent-color'] || theme.colors['accent-color']
+
+  const transparency = clampTransparency(fluentOpacity.value)
+  const baseSurfaces = computeDesignSurfaces(style, theme.isDark, primary, secondary)
+  // 预设主题可为 Fluent / MD3 提供专属表面微调（如画廊纯白底色）；若用户手动覆盖了配色则回归动态推导
+  const surfaces = Object.keys(overrides.value).length
+    ? baseSurfaces
+    : { ...baseSurfaces, ...(theme.surfaceOverrides?.[style] || {}) }
+  const tokens = {
+    ...surfaces,
+    'primary-color': primary,
+    'secondary-color': secondary,
+    'accent-color': accent,
+    ...STATUS_COLORS[theme.isDark ? 'dark' : 'light'],
+    'focus-ring': theme.isDark ? mixHex('#FFFFFF', primary, 0.45) : primary,
+    'on-primary': foreground(primary),
+    'on-secondary': foreground(secondary),
+    'on-accent': foreground(accent),
+    ...computeOpacityTokens(transparency, Boolean(theme.isDark)),
+  }
+
+  for (const [key, value] of Object.entries(tokens)) {
     root.style.setProperty(`--${key}`, value)
   }
-
-  // Apply user overrides on top
-  for (const [key, value] of Object.entries(overrides.value)) {
-    if (value && ['primary-color','secondary-color','accent-color'].includes(key)) root.style.setProperty(`--${key}`, value)
-  }
-  const tokens = {
-    'text-color-secondary': theme.isDark ? '#B8B8B8' : '#595959',
-    'surface-500': theme.isDark ? '#B8B8B8' : '#595959',
-    ...STATUS_COLORS[theme.isDark ? 'dark' : 'light'],
-    'focus-ring': theme.isDark ? '#91BFFF' : '#234F9D',
-    'on-primary': foreground(root.style.getPropertyValue('--primary-color')),
-    'on-secondary': foreground(root.style.getPropertyValue('--secondary-color')),
-  }
-  for (const [key, value] of Object.entries(tokens)) root.style.setProperty(`--${key}`, value)
-
 }
 
-function foreground(color) {
-  const rgb = /^#[0-9a-f]{6}$/i.test(color || '') ? [1,3,5].map(i => parseInt(color.slice(i,i+2),16)/255) : [0,0,0]
-  const l = rgb.map(x => x <= .04045 ? x/12.92 : ((x+.055)/1.055)**2.4).reduce((a,x,i) => a+x*[.2126,.7152,.0722][i],0)
-  return l > .179 ? '#000000' : '#FFFFFF'
-}
 // ---------- persistence ----------
 function saveSettings() {
-  if (typeof localStorage === 'undefined') return
+  if (suppressSave || typeof localStorage === 'undefined') return
   localStorage.setItem(STORAGE_KEY, JSON.stringify({
+    uiStyle: uiStyle.value,
+    colorMode: colorMode.value,
+    scheduleLightStart: scheduleLightStart.value,
+    scheduleDarkStart: scheduleDarkStart.value,
     isDark: isDark.value,
+    fluentTransparency: fluentOpacity.value,
     lightTheme: lightTheme.value,
     darkTheme: darkTheme.value,
-    autoColor: autoColor.value,
     pageTransition: pageTransition.value,
     overrides: overrides.value,
     customThemes: customThemes.value,
   }))
 }
 
-// Re-apply whenever any input changes.
-// No deep: true — overrides.value is replaced (not mutated) on every
-// setOverride, so a shallow watch catches the change.
-watch([isDark, lightTheme, darkTheme, overrides, customThemes], () => {
+watch(colorMode, syncScheduleTicker)
+
+watch([uiStyle, colorMode, systemPrefersDark, nowMinutes, scheduleLightStart, scheduleDarkStart, fluentOpacity, lightTheme, darkTheme, overrides, customThemes], () => {
   applyTheme()
-  saveSettings()
 })
 
-watch([autoColor, pageTransition], saveSettings)
+// Do NOT write when only systemPrefersDark changes — keep colorMode === 'system' intact.
+watch([uiStyle, colorMode, scheduleLightStart, scheduleDarkStart, fluentOpacity, lightTheme, darkTheme, overrides, customThemes, pageTransition], saveSettings)
 
 function normalizePalette(colors) {
   if (!Array.isArray(colors) || colors.length !== 3) return null
@@ -165,70 +483,73 @@ function normalizeCustomThemes(value) {
 
 function customThemeDefinition(mode, saved) {
   const isDarkTheme = mode === 'dark'
-  const neutral = isDarkTheme
-    ? {
-        'surface-ground': '#000000', 'surface-card': '#101010',
-        'surface-100': '#181818', 'surface-200': '#2B2B2B',
-        'surface-300': '#424242', 'surface-400': '#A0A0A0',
-        'text-color': '#FFFFFF', 'border-color': '#666666',
-      }
-    : {
-        'surface-ground': '#FFFFFF', 'surface-card': '#FFFFFF',
-        'surface-100': '#F5F5F5', 'surface-200': '#E5E5E5',
-        'surface-300': '#CCCCCC', 'surface-400': '#777777',
-        'text-color': '#000000', 'border-color': '#000000',
-      }
   return {
     id: `custom-${mode}`,
     name: saved.name,
     description: '',
     isDark: isDarkTheme,
-    colors: { ...paletteOverrides(saved.colors), ...neutral },
+    colors: { ...paletteOverrides(saved.colors) },
   }
-}
-
-function colorMetrics(value) {
-  const match = /^#([0-9a-f]{6})$/i.exec(String(value || '').trim())
-  if (!match) return null
-  const number = Number.parseInt(match[1], 16)
-  const r = ((number >> 16) & 255) / 255
-  const g = ((number >> 8) & 255) / 255
-  const b = (number & 255) / 255
-  const max = Math.max(r, g, b)
-  const min = Math.min(r, g, b)
-  const delta = max - min
-  let hue = 0
-  if (delta) {
-    if (max === r) hue = 60 * (((g - b) / delta) % 6)
-    else if (max === g) hue = 60 * ((b - r) / delta + 2)
-    else hue = 60 * ((r - g) / delta + 4)
-  }
-  if (hue < 0) hue += 360
-  const lightness = (max + min) / 2
-  const saturation = delta ? delta / (1 - Math.abs(2 * lightness - 1)) : 0
-  return { r: r * 255, g: g * 255, b: b * 255, hue, saturation, lightness }
-}
-
-function hasDistinctColors(colors) {
-  const metrics = colors.map(colorMetrics)
-  if (metrics.some(value => !value)) return false
-  for (let left = 0; left < metrics.length; left++) {
-    for (let right = left + 1; right < metrics.length; right++) {
-      const a = metrics[left]
-      const b = metrics[right]
-      const rgbDistance = Math.hypot(a.r - b.r, a.g - b.g, a.b - b.b)
-      const hueDistance = Math.min(Math.abs(a.hue - b.hue), 360 - Math.abs(a.hue - b.hue))
-      const lightnessDistance = Math.abs(a.lightness - b.lightness)
-      if (rgbDistance < 72) return false
-      if (a.saturation > 0.14 && b.saturation > 0.14 && hueDistance < 22 && lightnessDistance < 0.2) return false
-      if (a.saturation <= 0.14 && b.saturation <= 0.14 && lightnessDistance < 0.22) return false
-    }
-  }
-  return true
 }
 
 export function useTheme() {
-  const toggleDark = () => { isDark.value = !isDark.value }
+  const setUiStyle = (style) => {
+    if (UI_STYLES[style]) uiStyle.value = style
+  }
+
+  const toggleUiStyle = () => {
+    uiStyle.value = uiStyle.value === 'fluent' ? 'md3' : 'fluent'
+  }
+
+  const setColorMode = (mode) => {
+    if (COLOR_MODES.has(mode)) colorMode.value = mode
+  }
+
+  const setScheduleLightStart = (value) => {
+    scheduleLightStart.value = normalizeTimeString(value, scheduleLightStart.value)
+    nowMinutes.value = currentLocalMinutes()
+  }
+
+  const setScheduleDarkStart = (value) => {
+    scheduleDarkStart.value = normalizeTimeString(value, scheduleDarkStart.value)
+    nowMinutes.value = currentLocalMinutes()
+  }
+
+  // Two-state header quick toggle: flips rendered appearance; exits schedule mode
+  // if active, or returns to 'system' when target matches current OS preference.
+  const toggleDark = () => {
+    const target = isDark.value ? 'light' : 'dark'
+    if (colorMode.value === 'schedule') {
+      colorMode.value = target
+      return
+    }
+    const systemMode = systemPrefersDark.value ? 'dark' : 'light'
+    colorMode.value = target === systemMode ? 'system' : target
+  }
+
+  const previewFluentOpacity = (value) => {
+    pendingOpacity = value
+    if (opacityRafId || typeof window === 'undefined') return
+    opacityRafId = window.requestAnimationFrame(() => {
+      opacityRafId = 0
+      if (pendingOpacity !== null) {
+        applyOpacityVars(pendingOpacity)
+        pendingOpacity = null
+      }
+    })
+  }
+
+  const setFluentOpacity = (value) => {
+    if (opacityRafId && typeof window !== 'undefined') {
+      window.cancelAnimationFrame(opacityRafId)
+      opacityRafId = 0
+    }
+    pendingOpacity = null
+    const clamped = clampTransparency(value)
+    fluentOpacity.value = clamped
+    // 即使拖拽起点与终点四舍五入后相同（不触发 watcher），也强制同步回最终整数样式
+    applyOpacityVars(clamped)
+  }
 
   const setLightTheme = (id) => {
     const selected = availableThemes.value[id]
@@ -240,24 +561,14 @@ export function useTheme() {
     if (selected?.isDark) darkTheme.value = id
   }
 
-  // Back-compat with old API (single colorScheme that maps to light theme)
   const colorScheme = computed({
     get: () => lightTheme.value,
     set: (v) => setLightTheme(v),
   })
   const setColorScheme = setLightTheme
 
-  const setAutoColor = (v) => {
-    autoRevision++
-    autoController?.abort()
-    autoColor.value = v
-    autoColorStatus.value = v ? 'loading' : 'idle'
-    if (!v) overrides.value = {}
-    else refreshAutoColor()
-  }
   const setPageTransition = (v) => { pageTransition.value = v }
 
-  // Override a single CSS variable (used by color picker / auto-color)
   const setOverride = (key, value) => {
     if (value) overrides.value = { ...overrides.value, [key]: value }
     else {
@@ -273,106 +584,52 @@ export function useTheme() {
     if (mode !== 'light' && mode !== 'dark') return false
     const normalized = normalizeCustomTheme({ name, colors })
     if (!normalized) return false
-    autoColor.value = false
     overrides.value = {}
     customThemes.value = { ...customThemes.value, [mode]: normalized }
     if (mode === 'dark') {
       darkTheme.value = 'custom-dark'
-      isDark.value = true
     } else {
       lightTheme.value = 'custom-light'
-      isDark.value = false
     }
     return true
   }
 
-  // Pick the first distinct three-color palette from at most the five most-used
-  // processes. Near-identical hues or RGB positions are skipped; if none of the
-  // first five works, remove overrides and return to the selected theme.
-  const applyAutoColor = async (candidates, expectedRevision) => {
-    if (!autoColor.value) return false
-    if (expectedRevision !== undefined) {
-      if (expectedRevision !== autoRevision) return false
-    } else {
-      autoRevision++
-      autoController?.abort()
-    }
-    const revision = autoRevision
-    let palettes = Array.isArray(candidates) ? candidates : []
-
-    // Backwards compatibility for callers that pass one process name.
-    if (!palettes.length && typeof candidates === 'string' && candidates) {
-      try {
-        const response = await fetch(`/api/icons/${encodeURIComponent(candidates)}`)
-        if (response.ok) palettes = [await response.json()]
-      } catch (error) {
-        console.warn('Auto color failed:', error)
-      }
-    }
-
-    if (!autoColor.value || revision !== autoRevision) return false
-    for (const palette of palettes.slice(0, 5)) {
-      const colors = [palette.colorPrimary, palette.colorSecondary, palette.colorAccent]
-      if (!hasDistinctColors(colors)) continue
-      const next = paletteOverrides(colors)
-      if (JSON.stringify(next) !== JSON.stringify(overrides.value)) overrides.value = next
-      autoColorStatus.value = 'applied'
-      return true
-    }
-
-    autoColorStatus.value = 'fallback'
-    if (Object.keys(overrides.value).length) overrides.value = {}
-    return false
-  }
-
-  const refreshAutoColor = async () => {
-    if (!autoColor.value) return
-    const revision = ++autoRevision
-    autoController?.abort()
-    const controller = new AbortController()
-    autoController = controller
-    autoColorStatus.value = 'loading'
-    try {
-      const now = new Date()
-      const start = activityDayStart(now, useActivityDay().effectiveDayStart.value)
-      const response = await fetch(`/api/summary/range?${summaryQuery(start,now)}`, { signal: controller.signal })
-      if (!response.ok) throw new Error('summary')
-      const summary = await response.json()
-      const items = (summary.items || []).slice().sort((a,b) => b.totalSeconds-a.totalSeconds).slice(0,5)
-      const palettes = await Promise.all(items.map(async item => {
-        const r = await fetch(`/api/icons/${encodeURIComponent(item.processName)}`, { signal: controller.signal })
-        if (!r.ok) throw new Error('icon')
-        return r.json()
-      }))
-      if (revision === autoRevision && autoColor.value) await applyAutoColor(palettes, revision)
-    } catch (e) { if (e.name !== 'AbortError' && revision === autoRevision) autoColorStatus.value = 'error' }
-  }
   return {
-    autoColorStatus, refreshAutoColor,
     // state
+    uiStyle,
+    uiStyles: UI_STYLES,
+    colorMode,
+    systemPrefersDark,
+    scheduleLightStart,
+    scheduleDarkStart,
+    fluentOpacity,
     isDark,
     lightTheme,
     darkTheme,
-    colorScheme,           // legacy alias for lightTheme
+    colorScheme,
     activeThemeId,
     activeTheme,
-    autoColor,
     pageTransition,
     overrides,
     customThemes,
     themes: availableThemes,
 
     // actions
+    setUiStyle,
+    toggleUiStyle,
+    setColorMode,
+    setScheduleLightStart,
+    setScheduleDarkStart,
+    previewFluentOpacity,
+    setFluentOpacity,
     toggleDark,
     setLightTheme,
     setDarkTheme,
-    setColorScheme,        // legacy
-    setAutoColor,
+    setColorScheme,
     setPageTransition,
     setOverride,
     clearOverrides,
     saveCustomTheme,
-    applyAutoColor,
     applyTheme,
   }
 }

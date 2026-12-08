@@ -13,15 +13,16 @@
 
     <UiNotice v-if="feedback" :tone="feedbackTone">{{ feedback }}</UiNotice>
     <!-- Tabs -->
-    <div
-      ref="settingsTabsRef"
-      class="settings-tabs-nav"
-      @mousemove="onSettingsTabMouseMove"
-      @mouseleave="onSettingsTabMouseLeave"
-    >
-      <div class="settings-tab-frame" :class="{ moving: settingsTabMoving }" :style="settingsTabFrameStyle"></div>
+    <div class="settings-tabs-nav">
       <Tabs v-model:value="activeTab" class="memphis-tabs">
       <TabList>
+        <div
+          ref="settingsTabFrameEl"
+          class="settings-tab-frame"
+          :style="settingsTabFrameStyle"
+          aria-hidden="true"
+          role="presentation"
+        ></div>
         <Tab value="appearance">{{ t('settings.tab.appearance') }}</Tab>
         <Tab value="tracking">{{ t('settings.tab.tracking') }}</Tab>
         <Tab value="tags">{{ t('settings.tab.tags') }}</Tab>
@@ -33,6 +34,45 @@
       <!-- Appearance Tab -->
       <TabPanel value="appearance">
         <MemphisCard>
+          <h3 class="section-title">{{ t('settings.appearance.uiStyle') }}</h3>
+          <div class="ui-style-controls">
+            <select
+              id="ui-style-select"
+              name="uiStyle"
+              :value="uiStyle"
+              class="memphis-select style-select"
+              :aria-label="t('settings.appearance.uiStyle')"
+              @change="theme.setUiStyle($event.target.value)"
+            >
+              <option value="fluent">{{ t('settings.appearance.style.fluent.option') }}</option>
+              <option value="md3">{{ t('settings.appearance.style.md3.option') }}</option>
+            </select>
+
+            <Transition name="custom-expand">
+              <div v-if="uiStyle === 'fluent'" class="opacity-control">
+                <label for="fluent-opacity-slider">{{ t('settings.appearance.fluentOpacity') }}</label>
+                <input
+                  id="fluent-opacity-slider"
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="0.1"
+                  :value="sliderOpacity"
+                  :aria-valuetext="`${Math.round(sliderOpacity)}%`"
+                  :style="{ '--control-value': sliderOpacity, '--attr-min': 0, '--attr-max': 100 }"
+                  class="fluent-slider"
+                  @pointerdown="startOpacityDrag"
+                  @input="onOpacityInput"
+                  @change="onOpacityChange"
+                  @keydown="onOpacityKeydown"
+                />
+                <span class="opacity-value">{{ Math.round(sliderOpacity) }}%</span>
+              </div>
+            </Transition>
+          </div>
+
+          <div class="divider"></div>
+
           <h3 class="section-title">{{ t('settings.card.language') }}</h3>
           <select :value="locale" class="memphis-select language-select" @change="setLocale($event.target.value)">
             <option v-for="lang in languages" :key="lang.code" :value="lang.code">{{ lang.name }}</option>
@@ -40,85 +80,173 @@
 
           <div class="divider"></div>
 
-          <h3 class="section-title">{{ t('settings.appearance.themeColors') }}</h3>
-          <div class="palette-controls">
-          <div class="palette-controls-content" :class="{ blurred: autoColor }" :inert="autoColor">
-            <div class="theme-groups">
-              <div v-for="mode in customModes" :key="mode" class="theme-group">
-                <span class="theme-group-label">{{ t(`settings.appearance.${mode}`) }}</span>
-                <div class="theme-group-body">
-                  <div class="theme-selector">
-                    <button
-                      v-for="th in mode === 'light' ? lightThemes : darkThemes"
-                      :key="th.id"
-                      class="theme-option"
-                      :class="{ active: mode === 'light' ? (!isDark && lightTheme === th.id) : (isDark && darkTheme === th.id) }"
-                      @click="selectTheme(th)"
-                    >
-                      <ThemeOrb :colors="themePreviewColors(th)" />
-                      <span class="theme-name">{{ th.name }}</span>
-                    </button>
-                    <button
-                      class="custom-palette-toggle"
-                      :data-mode="mode"
-                      :aria-expanded="openCustomPalettes[mode]"
-                      :title="t(`settings.appearance.custom.${mode}Scheme`)"
-                      @click="openCustomPalettes[mode] = !openCustomPalettes[mode]"
-                    >
-                      <X v-if="openCustomPalettes[mode]" :size="18" />
-                      <Plus v-else :size="18" />
-                    </button>
-                  </div>
-                  <Transition name="custom-expand">
-                    <section v-if="openCustomPalettes[mode]" class="custom-theme-editor" :data-mode="mode">
-                  <div class="custom-theme-editor-head">
-                    <strong>{{ t(`settings.appearance.custom.${mode}Scheme`) }}</strong>
-                    <ThemeOrb :colors="customPreview(mode)" class="custom-orb" />
-                  </div>
-                  <input
-                    v-model.trim="customDrafts[mode].name"
-                    type="text"
-                    class="custom-theme-name"
-                    maxlength="40"
-                    :placeholder="t('settings.appearance.custom.schemeName')"
-                  />
-                  <div class="custom-color-list">
-                    <label v-for="(key, index) in customColorKeys" :key="key" class="custom-color-field">
-                      <span>{{ t(`settings.appearance.custom.${key}`) }}</span>
-                      <input v-model="customDrafts[mode].colors[index]" type="color" class="color-dot" :aria-label="t(`settings.appearance.custom.${key}`)" />
-                      <input v-model.trim="customDrafts[mode].colors[index]" type="text" class="custom-hex-input" maxlength="7" spellcheck="false" />
-                    </label>
-                  </div>
-                  <button class="custom-palette-save" :disabled="!customDraftValid(mode)" @click="saveCustomScheme(mode)">
-                    <Check :size="16" />
-                    <span>{{ customSaved[mode] ? t('settings.appearance.paletteSaved') : t('settings.appearance.savePalette') }}</span>
+          <h3 class="section-title">{{ t('settings.appearance.theme') }}</h3>
+          <div class="theme-control-bar">
+            <div ref="themeMenuRef" class="theme-mode-dropdown">
+              <button
+                type="button"
+                class="theme-mode-trigger"
+                :aria-label="t('settings.appearance.theme')"
+                :aria-expanded="themeMenuOpen"
+                aria-haspopup="menu"
+                @click="themeMenuOpen = !themeMenuOpen"
+              >
+                <span class="theme-mode-trigger-left">
+                  <component :is="isScheduled ? Clock : SunMoon" :size="18" aria-hidden="true" />
+                  <span class="theme-mode-trigger-text">
+                    <span>{{ currentModePrimaryLabel }}</span>
+                    <small v-if="currentModeSubLabel" class="theme-mode-sub">{{ currentModeSubLabel }}</small>
+                  </span>
+                </span>
+                <ChevronRight :size="16" class="theme-mode-chevron" :class="{ open: themeMenuOpen }" aria-hidden="true" />
+              </button>
+
+              <Transition name="custom-expand">
+                <div v-if="themeMenuOpen" class="theme-mode-menu" role="menu">
+                  <button
+                    v-for="opt in colorModeOptions"
+                    :key="opt.value"
+                    type="button"
+                    role="menuitemradio"
+                    class="theme-mode-item"
+                    :class="{ active: colorMode === opt.value }"
+                    :aria-checked="colorMode === opt.value"
+                    @click="chooseColorMode(opt.value)"
+                  >
+                    <span class="theme-mode-item-label">
+                      <span>{{ opt.label }}</span>
+                      <small v-if="opt.sublabel">{{ opt.sublabel }}</small>
+                    </span>
+                    <Check v-if="colorMode === opt.value" :size="16" aria-hidden="true" />
                   </button>
-                    </section>
-                  </Transition>
                 </div>
+              </Transition>
+            </div>
+
+            <div class="theme-auto-control">
+              <button
+                data-testid="theme-schedule-toggle"
+                type="button"
+                class="icon-toggle"
+                :class="{ on: isScheduled }"
+                @click="toggleSchedule"
+                :aria-pressed="isScheduled"
+                :title="isScheduled ? t('common.enabled') : t('common.disabled')"
+              >
+                <Check v-if="isScheduled" :size="18" />
+                <X v-else :size="18" />
+              </button>
+              <div class="theme-auto-text">
+                <span class="theme-auto-title">{{ t('settings.appearance.schedule.title') }}</span>
+                <span class="theme-auto-help">{{ t('settings.appearance.schedule.help') }}</span>
               </div>
             </div>
           </div>
-          <div v-if="autoColor" class="auto-palette-lock">
-            <span>{{ t(`settings.auto.${theme.autoColorStatus.value}`) }}</span>
-          </div>
-          </div>
 
-          <div class="divider"></div>
+          <Transition name="custom-expand">
+            <div v-if="isScheduled" class="theme-schedule-panel">
+              <div class="schedule-time-fields">
+                <div class="schedule-time-field">
+                  <label for="theme-schedule-light">
+                    <Sun :size="15" aria-hidden="true" />
+                    <span>{{ t('settings.appearance.schedule.lightStart') }}</span>
+                  </label>
+                  <input
+                    id="theme-schedule-light"
+                    data-testid="schedule-light-input"
+                    type="time"
+                    step="60"
+                    :value="scheduleLightStart"
+                    class="memphis-text-input schedule-time-input"
+                    @input="onScheduleTimeChange('light', $event)"
+                    @change="onScheduleTimeChange('light', $event)"
+                  />
+                </div>
+                <div class="schedule-time-field">
+                  <label for="theme-schedule-dark">
+                    <Moon :size="15" aria-hidden="true" />
+                    <span>{{ t('settings.appearance.schedule.darkStart') }}</span>
+                  </label>
+                  <input
+                    id="theme-schedule-dark"
+                    data-testid="schedule-dark-input"
+                    type="time"
+                    step="60"
+                    :value="scheduleDarkStart"
+                    class="memphis-text-input schedule-time-input"
+                    @input="onScheduleTimeChange('dark', $event)"
+                    @change="onScheduleTimeChange('dark', $event)"
+                  />
+                </div>
+              </div>
+              <span class="schedule-status-pill">{{ scheduleStatusText }}</span>
+            </div>
+          </Transition>
 
-          <h3 class="section-title">{{ t('settings.appearance.darkMode') }}</h3>
-          <div class="toggle-row">
-            <button
-              class="icon-toggle"
-              :class="{ on: isDark }"
-              @click="theme.toggleDark()"
-              :aria-pressed="isDark"
-              :title="isDark ? t('settings.appearance.dark') : t('settings.appearance.light')"
-            >
-              <Check v-if="isDark" :size="18" />
-              <X v-else :size="18" />
-            </button>
-            <span class="toggle-label">{{ isDark ? t('settings.appearance.dark') : t('settings.appearance.light') }}</span>
+          <div class="palette-controls">
+            <div class="palette-controls-content">
+              <div class="theme-groups">
+                <div v-for="mode in visiblePaletteModes" :key="mode" class="theme-group">
+                  <span class="theme-group-label">
+                    <span>{{ t(`settings.appearance.${mode}`) }}</span>
+                    <span
+                      v-if="(colorMode === 'system' || colorMode === 'schedule') && (mode === 'dark') === isDark"
+                      class="theme-group-active-badge"
+                    >{{ t('settings.appearance.mode.activeNow') }}</span>
+                  </span>
+                  <div class="theme-group-body">
+                    <div class="theme-selector">
+                      <button
+                        v-for="th in mode === 'light' ? lightThemes : darkThemes"
+                        :key="th.id"
+                        class="theme-option"
+                        :class="{ active: mode === 'light' ? lightTheme === th.id : darkTheme === th.id }"
+                        @click="selectTheme(th)"
+                      >
+                        <ThemeOrb :colors="themePreviewColors(th)" />
+                        <span class="theme-name">{{ th.name }}</span>
+                      </button>
+                      <button
+                        class="custom-palette-toggle"
+                        :data-mode="mode"
+                        :aria-expanded="openCustomPalettes[mode]"
+                        :title="t(`settings.appearance.custom.${mode}Scheme`)"
+                        @click="openCustomPalettes[mode] = !openCustomPalettes[mode]"
+                      >
+                        <X v-if="openCustomPalettes[mode]" :size="18" />
+                        <Plus v-else :size="18" />
+                      </button>
+                    </div>
+                    <Transition name="custom-expand">
+                      <section v-if="openCustomPalettes[mode]" class="custom-theme-editor" :data-mode="mode">
+                        <div class="custom-theme-editor-head">
+                          <strong>{{ t(`settings.appearance.custom.${mode}Scheme`) }}</strong>
+                          <ThemeOrb :colors="customPreview(mode)" class="custom-orb" />
+                        </div>
+                        <input
+                          v-model.trim="customDrafts[mode].name"
+                          type="text"
+                          class="custom-theme-name"
+                          maxlength="40"
+                          :placeholder="t('settings.appearance.custom.schemeName')"
+                        />
+                        <div class="custom-color-list">
+                          <label v-for="(key, index) in customColorKeys" :key="key" class="custom-color-field">
+                            <span>{{ t(`settings.appearance.custom.${key}`) }}</span>
+                            <input v-model="customDrafts[mode].colors[index]" type="color" class="color-dot" :aria-label="t(`settings.appearance.custom.${key}`)" />
+                            <input v-model.trim="customDrafts[mode].colors[index]" type="text" class="custom-hex-input" maxlength="7" spellcheck="false" />
+                          </label>
+                        </div>
+                        <button class="custom-palette-save" :disabled="!customDraftValid(mode)" @click="saveCustomScheme(mode)">
+                          <Check :size="16" />
+                          <span>{{ customSaved[mode] ? t('settings.appearance.paletteSaved') : t('settings.appearance.savePalette') }}</span>
+                        </button>
+                      </section>
+                    </Transition>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div class="divider"></div>
@@ -141,25 +269,6 @@
               <Grid :size="24" />
               <span>{{ t('settings.appearance.geometric') }}</span>
             </button>
-          </div>
-
-          <div class="divider"></div>
-
-          <h3 class="section-title">{{ t('settings.appearance.autoColor') }}</h3>
-          <div class="toggle-row">
-            <button
-              data-testid="auto-color-toggle"
-              class="icon-toggle"
-              :class="{ on: autoColor }"
-              @click="theme.setAutoColor(!autoColor)"
-              :aria-pressed="autoColor"
-              :title="autoColor ? t('common.enabled') : t('common.disabled')"
-            >
-              <Check v-if="autoColor" :size="18" />
-              <X v-else :size="18" />
-            </button>
-            <span class="toggle-label">{{ t('settings.appearance.autoColorHelp') }}</span>
-            <button v-if="autoColor" class="p-button p-button-secondary" @click="theme.refreshAutoColor()">{{ t('common.retry') }}</button>
           </div>
         </MemphisCard>
       </TabPanel>
@@ -461,8 +570,9 @@
 import { useActivityDay } from '../composables/useActivityDay.js'
 import UiNotice from '../components/UiNotice.vue'
 import LegacyDatabaseImport from '../components/LegacyDatabaseImport.vue'
+import { useFloatingMenuDismiss } from '../composables/useFloatingMenuDismiss.js'
 import { useSelectionFrame } from '../composables/useSelectionFrame.js'
-import { ref, inject, onMounted, watch, nextTick } from 'vue'
+import { computed, ref, inject, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from '../i18n/index.js'
 import { useTheme } from '../composables/useTheme.js'
@@ -481,7 +591,7 @@ import TabPanels from 'primevue/tabpanels'
 import TabPanel from 'primevue/tabpanel'
 import InputNumber from 'primevue/inputnumber'
 import Button from 'primevue/button'
-import { ArrowRight, Grid, RefreshCw, Image, Trash2, X, Check, Plus } from '@lucide/vue'
+import { ArrowRight, Clock, Grid, RefreshCw, Image, Trash2, X, Check, Plus, ChevronRight, Sun, Moon, SunMoon } from '@lucide/vue'
 
 const apiBase = inject('apiBase')
 const { t, locale, setLocale } = useI18n()
@@ -501,23 +611,142 @@ async function saveDayStart(event) {
 const route = useRoute()
 const router = useRouter()
 const {
-  isDark, autoColor, lightTheme, darkTheme, pageTransition,
-  customColorKeys, customModes, openCustomPalettes, customDrafts, customSaved,
+  uiStyle, colorMode, systemPrefersDark, fluentOpacity, isDark, isScheduled,
+  scheduleLightStart, scheduleDarkStart, lightTheme, darkTheme, pageTransition,
+  customColorKeys, visiblePaletteModes, openCustomPalettes, customDrafts, customSaved,
   languages, lightThemes, darkThemes, selectTheme, themePreviewColors,
   customDraftValid, customPreview, saveCustomScheme,
 } = useSettingsTheme(theme)
-watch(effectiveDayStart, () => { if (autoColor.value) theme.refreshAutoColor() })
+
+const sliderOpacity = ref(fluentOpacity.value)
+let draggingOpacity = false
+
+watch(fluentOpacity, (val) => {
+  if (!draggingOpacity) sliderOpacity.value = val
+})
+
+function stopOpacityDrag() {
+  if (!draggingOpacity) return
+  draggingOpacity = false
+  delete document.documentElement.dataset.draggingOpacity
+  window.removeEventListener('pointerup', stopOpacityDrag)
+  window.removeEventListener('pointercancel', stopOpacityDrag)
+  const rounded = Math.max(0, Math.min(100, Math.round(sliderOpacity.value)))
+  sliderOpacity.value = rounded
+  theme.setFluentOpacity(rounded)
+}
+
+function startOpacityDrag() {
+  if (draggingOpacity) return
+  draggingOpacity = true
+  document.documentElement.dataset.draggingOpacity = '1'
+  window.addEventListener('pointerup', stopOpacityDrag, { once: true })
+  window.addEventListener('pointercancel', stopOpacityDrag, { once: true })
+}
+
+function onOpacityInput(event) {
+  const val = Number(event.target.value)
+  if (!Number.isFinite(val)) return
+  sliderOpacity.value = val
+  event.target.style.setProperty('--control-value', String(val))
+  theme.previewFluentOpacity(val)
+}
+
+function onOpacityChange(event) {
+  const rounded = Math.max(0, Math.min(100, Math.round(Number(event.target.value))))
+  sliderOpacity.value = rounded
+  theme.setFluentOpacity(rounded)
+  stopOpacityDrag()
+}
+
+function onOpacityKeydown(event) {
+  const deltas = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -5, PageUp: 5 }
+  let next = null
+  if (event.key in deltas) next = Math.round(sliderOpacity.value) + deltas[event.key]
+  else if (event.key === 'Home') next = 0
+  else if (event.key === 'End') next = 100
+  if (next === null) return
+  event.preventDefault()
+  const clamped = Math.max(0, Math.min(100, next))
+  sliderOpacity.value = clamped
+  theme.setFluentOpacity(clamped)
+}
+
+onBeforeUnmount(stopOpacityDrag)
+
+const lastNonScheduleMode = ref(colorMode.value === 'schedule' ? 'system' : colorMode.value)
+watch(colorMode, (mode) => {
+  if (mode !== 'schedule') lastNonScheduleMode.value = mode
+})
+function toggleSchedule() {
+  theme.setColorMode(isScheduled.value ? lastNonScheduleMode.value : 'schedule')
+}
+function onScheduleTimeChange(kind, event) {
+  const val = event.target.value
+  if (!/^\d{2}:\d{2}$/.test(val)) return
+  if (kind === 'light') theme.setScheduleLightStart(val)
+  else theme.setScheduleDarkStart(val)
+}
+
+const themeMenuRef = ref(null)
+const themeMenuOpen = ref(false)
+const colorModeOptions = computed(() => [
+  {
+    value: 'system',
+    label: t('settings.appearance.mode.system'),
+    sublabel: systemPrefersDark.value
+      ? t('settings.appearance.mode.systemCurrentDark')
+      : t('settings.appearance.mode.systemCurrentLight'),
+  },
+  {
+    value: 'schedule',
+    label: t('settings.appearance.mode.schedule'),
+    sublabel: `${scheduleLightStart.value} – ${scheduleDarkStart.value}`,
+  },
+  { value: 'light', label: t('settings.appearance.mode.light') },
+  { value: 'dark', label: t('settings.appearance.mode.dark') },
+])
+const currentModePrimaryLabel = computed(() => t(`settings.appearance.mode.${colorMode.value}`))
+const currentModeSubLabel = computed(() => {
+  if (colorMode.value !== 'system' && colorMode.value !== 'schedule') return ''
+  return isDark.value
+    ? t('settings.appearance.mode.systemCurrentDark')
+    : t('settings.appearance.mode.systemCurrentLight')
+})
+const scheduleStatusText = computed(() =>
+  isDark.value
+    ? t('settings.appearance.schedule.nextLight', { time: scheduleLightStart.value })
+    : t('settings.appearance.schedule.nextDark', { time: scheduleDarkStart.value })
+)
+function chooseColorMode(mode) {
+  theme.setColorMode(mode)
+  themeMenuOpen.value = false
+}
+useFloatingMenuDismiss({
+  rootRef: themeMenuRef,
+  isVisible: () => themeMenuOpen.value,
+  onEscape: () => { themeMenuOpen.value = false },
+  onClose: () => { themeMenuOpen.value = false },
+})
 const validTabs = new Set(['appearance', 'tracking', 'tags', 'time', 'database', 'licenses'])
 const activeTab = ref(validTabs.has(String(route.query.section)) ? String(route.query.section) : 'appearance')
-const settingsTabsRef = ref(null)
-const { style: settingsTabFrameStyle, hover: onSettingsTabMouseMove, reset: onSettingsTabMouseLeave } = useSelectionFrame(settingsTabsRef, '.p-tab', '.p-tab[aria-selected="true"]')
-const settingsTabMoving = ref(false)
+const settingsTabFrameEl = ref(null)
+const settingsTabListHost = computed(() => settingsTabFrameEl.value?.parentElement || null)
+const { style: settingsTabFrameStyle, reset: updateSettingsTabFrame } = useSelectionFrame(
+  settingsTabListHost,
+  '.p-tab',
+  '.p-tab[aria-selected="true"]'
+)
 
 watch(activeTab, value => {
   const nextQuery = { ...route.query, section: value === 'appearance' ? undefined : value }
   const currentSection = validTabs.has(String(route.query.section)) ? String(route.query.section) : 'appearance'
   if (currentSection !== value) router.replace({ query: nextQuery })
-  nextTick(onSettingsTabMouseLeave)
+  nextTick(updateSettingsTabFrame)
+})
+
+watch([locale, uiStyle], () => {
+  nextTick(updateSettingsTabFrame)
 })
 
 watch(() => route.query.section, section => {
@@ -534,9 +763,6 @@ const {
 const initialRenderReady = ref(false)
 
 onMounted(async () => {
-  await nextTick()
-  onSettingsTabMouseLeave()
-  if (autoColor.value) theme.refreshAutoColor()
   await loadSettings()
   await loadDbStats()
   initialRenderReady.value = true

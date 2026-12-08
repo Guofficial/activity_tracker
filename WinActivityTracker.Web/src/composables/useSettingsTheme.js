@@ -1,18 +1,23 @@
-import { computed, onBeforeUnmount, reactive } from 'vue'
+import { computed, onBeforeUnmount, reactive, watch } from 'vue'
 
 const FALLBACK_COLORS = {
-  light: ['#C87773', '#77A67B', '#B7E6F0'],
-  dark: ['#FEB4C1', '#5A6CBC', '#3B1E3D'],
+  light: ['#0067C0', '#0F7B6C', '#744DA9'],
+  dark: ['#60CDFF', '#6CCB5F', '#C3A6FF'],
 }
 
 export function useSettingsTheme(theme) {
+  const uiStyle = computed(() => theme.uiStyle.value)
+  const colorMode = computed(() => theme.colorMode.value)
+  const systemPrefersDark = computed(() => theme.systemPrefersDark.value)
+  const fluentOpacity = computed(() => theme.fluentOpacity.value)
   const isDark = computed(() => theme.isDark.value)
-  const autoColor = computed(() => theme.autoColor.value)
+  const isScheduled = computed(() => colorMode.value === 'schedule')
+  const scheduleLightStart = computed(() => theme.scheduleLightStart.value)
+  const scheduleDarkStart = computed(() => theme.scheduleDarkStart.value)
   const lightTheme = computed(() => theme.lightTheme.value)
   const darkTheme = computed(() => theme.darkTheme.value)
   const pageTransition = computed(() => theme.pageTransition.value)
   const customColorKeys = ['primary', 'secondary', 'accent']
-  const customModes = ['light', 'dark']
   const openCustomPalettes = reactive({ light: false, dark: false })
   const customDrafts = reactive({
     light: {
@@ -32,22 +37,26 @@ export function useSettingsTheme(theme) {
   ]
   const lightThemes = computed(() => Object.values(theme.themes.value).filter(item => !item.isDark))
   const darkThemes = computed(() => Object.values(theme.themes.value).filter(item => item.isDark))
+  const visiblePaletteModes = computed(() =>
+    (colorMode.value === 'system' || colorMode.value === 'schedule') ? ['light', 'dark'] : [colorMode.value]
+  )
+
+  watch(colorMode, (mode) => {
+    if (mode === 'light') openCustomPalettes.dark = false
+    else if (mode === 'dark') openCustomPalettes.light = false
+  })
 
   function selectTheme(selected) {
-    theme.setAutoColor(false)
     theme.clearOverrides()
     if (selected.isDark) {
       theme.setDarkTheme(selected.id)
-      if (!isDark.value) theme.toggleDark()
     } else {
       theme.setLightTheme(selected.id)
-      if (isDark.value) theme.toggleDark()
     }
   }
 
   function themePreviewColors(selected) {
-    const active = selected.id === (isDark.value ? darkTheme.value : lightTheme.value)
-    const colors = active ? { ...selected.colors, ...theme.overrides.value } : selected.colors
+    const colors = selected.colors
     return [colors['primary-color'], colors['secondary-color'], colors['accent-color']]
   }
 
@@ -80,19 +89,25 @@ export function useSettingsTheme(theme) {
   })
 
   return {
+    uiStyle,
+    colorMode,
+    systemPrefersDark,
+    fluentOpacity,
     isDark,
-    autoColor,
+    isScheduled,
+    scheduleLightStart,
+    scheduleDarkStart,
     lightTheme,
     darkTheme,
     pageTransition,
     customColorKeys,
-    customModes,
     openCustomPalettes,
     customDrafts,
     customSaved,
     languages,
     lightThemes,
     darkThemes,
+    visiblePaletteModes,
     selectTheme,
     themePreviewColors,
     customDraftValid,

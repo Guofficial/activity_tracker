@@ -316,115 +316,145 @@ useFloatingMenuDismiss({
 </script>
 
 <style lang="scss" scoped>
-.tag-match-info { display: grid; gap: 3px; font-size: .72rem; line-height: 1.4; }
+.tag-match-info { display: grid; gap: 3px; font-size: 0.74rem; line-height: 1.4; padding: 2px 4px; }
 .tag-match-info strong { color: var(--text-color-secondary); }
-.tag-chip.inherited:not(.selected) { border-color: var(--secondary-color); }
+.tag-chip.inherited:not(.selected) { border-color: color-mix(in oklab, var(--secondary-color) 55%, transparent); }
 .context-layer { position: fixed; inset: 0; z-index: 10000020; pointer-events: none; }
-.context-anchor { --menu-line: color-mix(in srgb, var(--text-color) 82%, transparent); position: fixed; width: 238px; pointer-events: auto; }
-.context-line { width: 100%; height: 2px; background: var(--menu-line); transform-origin: left; animation: lineGrow 130ms cubic-bezier(.2,.8,.2,1) both; }
+.context-anchor { position: fixed; width: 248px; pointer-events: auto; }
+.context-line { display: none; }
 .context-panel {
-  border: 2px solid var(--menu-line);
-  border-top: 0;
-  background: var(--surface-card);
-  box-shadow: 6px 7px 0 color-mix(in srgb, var(--primary-color) 18%, transparent);
-  padding: 5px;
-  transform-origin: top;
-  animation: frameDrop 170ms cubic-bezier(.2,.8,.2,1) 110ms both;
-  transition: padding 180ms ease;
+  border: var(--flyout-border);
+  border-radius: var(--radius-md);
+  background: var(--flyout-bg);
+  backdrop-filter: var(--flyout-blur);
+  box-shadow: var(--flyout-shadow);
+  padding: 6px;
+  transform-origin: top left;
+  animation: frameDrop 160ms var(--motion-decel) both;
   font-family: inherit;
 }
 .context-panel button,
 .context-panel input { font: inherit; }
-.context-items { display: grid; }
+.context-items { display: grid; gap: 2px; }
 .context-items > button {
   position: relative;
   width: 100%;
-  min-height: 40px;
-  padding: 7px 9px;
+  min-height: 36px;
+  padding: 7px 10px;
   border: 0;
-  border-bottom: 1px solid var(--surface-200);
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-color);
   display: grid;
-  grid-template-columns: 24px 1fr;
+  grid-template-columns: 22px 1fr;
   align-items: center;
   gap: 8px;
   text-align: left;
-  font-weight: 600;
+  font-weight: 500;
+  font-size: 0.88rem;
   cursor: pointer;
   overflow: hidden;
-  opacity: 0;
-  transform: translateX(-12px);
-  animation: itemDrawer 180ms cubic-bezier(.2,.8,.2,1) both;
+  transition: background-color var(--motion-fast) var(--motion-standard), color var(--motion-fast) var(--motion-standard);
 
-  &:last-child { border-bottom: 0; }
-  &:hover, &:focus-visible { background: var(--surface-100); outline: none; }
+  &:hover, &:focus-visible { background: var(--state-hover); outline: none; }
   &.danger { color: var(--danger-color); }
   &::after {
     content: attr(data-hint);
     position: absolute;
-    inset: 2px 4px 2px 34px;
-    padding-left: 7px;
-    border-left: 2px solid var(--primary-color);
+    inset: 2px 4px 2px 32px;
+    padding-inline: 8px;
+    border-radius: var(--radius-xs);
     background: var(--surface-card);
     color: var(--text-color-secondary);
     display: flex;
     align-items: center;
-    font-size: .7rem;
+    font-size: 0.72rem;
     line-height: 1.25;
     opacity: 0;
     transform: translateX(4px);
     pointer-events: none;
     transition: opacity 120ms ease, transform 150ms ease;
   }
-  &:hover::after, &:focus-visible::after { opacity: 1; transform: translateX(0); transition-delay: 3s; }
-}
-@for $i from 1 through 5 {
-  .context-items > button:nth-child(#{$i}) { animation-delay: #{250 + ($i - 1) * 34}ms; }
+  &:hover::after, &:focus-visible::after { opacity: 1; transform: translateX(0); transition-delay: 2.2s; }
 }
 
-.inline-replace { display: grid; grid-template-columns: minmax(0, 1fr) 38px; gap: 5px; animation: inlineReveal 180ms ease both; }
-.inline-replace input { min-width: 0; height: 38px; padding: 7px 9px; border: 1px solid var(--surface-300); background: var(--surface-card); color: var(--text-color); }
-.inline-replace input:focus { outline: 2px solid var(--primary-color); outline-offset: -2px; }
-.inline-replace button { border: 1px solid var(--menu-line); background: transparent; color: var(--text-color); display: grid; place-items: center; cursor: pointer; }
-.inline-replace button:disabled { opacity: .45; cursor: not-allowed; }
-.inline-error { grid-column: 1 / -1; color: var(--danger-color); font-size: .72rem; line-height: 1.25; }
-.tag-quick-picker { display: grid; gap: 6px; animation: inlineReveal 180ms ease both; }
-.tag-chip-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; max-height: 158px; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; padding: 4px 3px; }
-.tag-chip { position: relative; min-width: 0; min-height: 30px; padding: 4px 5px; border: 1px solid var(--surface-300); background: transparent; color: var(--text-color); display: grid; grid-template-columns: 14px minmax(0, 1fr); align-items: center; gap: 2px; cursor: pointer; font-size: .76rem; text-align: left; transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease, box-shadow 160ms ease; }
-.tag-chip:hover { border-color: var(--primary-color); }
-.tag-chip.selected { border-color: var(--primary-color); background: color-mix(in srgb, var(--primary-color) 12%, var(--surface-card)); color: var(--primary-color); box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--primary-color) 70%, transparent); }
-.tag-chip:active { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--primary-color) 32%, transparent); }
+.inline-replace { display: grid; grid-template-columns: minmax(0, 1fr) 36px; gap: 6px; padding: 2px; animation: inlineReveal 150ms ease both; }
+.inline-replace input {
+  min-width: 0;
+  height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  background: var(--settings-input-bg);
+  color: var(--text-color);
+}
+.inline-replace input:focus { outline: none; border-color: var(--primary-color); }
+.inline-replace button {
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-button);
+  background: var(--primary-color);
+  color: var(--on-primary);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.inline-replace button:disabled { opacity: 0.45; cursor: not-allowed; }
+.inline-error { grid-column: 1 / -1; color: var(--danger-color); font-size: 0.74rem; line-height: 1.3; }
+.tag-quick-picker { display: grid; gap: 6px; padding: 2px; animation: inlineReveal 150ms ease both; }
+.tag-chip-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; max-height: 164px; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; padding: 2px; }
+.tag-chip {
+  position: relative;
+  min-width: 0;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-chip);
+  background: var(--control-bg);
+  color: var(--text-color);
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  font-size: 0.78rem;
+  text-align: left;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+.tag-chip:hover { border-color: var(--primary-color); background: var(--control-bg-hover); }
+.tag-chip.selected {
+  border-color: color-mix(in oklab, var(--primary-color) 48%, transparent);
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  font-weight: 600;
+}
 .tag-chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tag-check-slot { width: 14px; height: 14px; display: grid; place-items: center; }
-.tag-check-enter-active, .tag-check-leave-active { transition: opacity 120ms ease, transform 160ms cubic-bezier(.2,.8,.2,1), width 160ms ease; }
-.tag-check-enter-from, .tag-check-leave-to { opacity: 0; transform: rotate(-55deg) scale(.45); width: 0; }
-.tag-picker-actions { display: grid; grid-template-columns: 36px 1fr; gap: 5px; border-top: 1px solid var(--surface-200); padding-top: 5px; }
-.new-tag-button, .apply-tags-button { min-height: 34px; border: 1px solid var(--menu-line); background: transparent; color: var(--text-color); display: grid; place-items: center; cursor: pointer; }
-.apply-tags-button { background: var(--primary-color); color: var(--on-primary); }
-.apply-tags-button:disabled { opacity: .45; cursor: not-allowed; }
+.tag-check-enter-active, .tag-check-leave-active { transition: opacity 120ms ease, transform 160ms var(--motion-decel), width 160ms ease; }
+.tag-check-enter-from, .tag-check-leave-to { opacity: 0; transform: rotate(-45deg) scale(0.5); width: 0; }
+.tag-picker-actions { display: grid; grid-template-columns: 36px 1fr; gap: 6px; border-top: 1px solid var(--card-border-color); padding-top: 6px; }
+.new-tag-button, .apply-tags-button {
+  min-height: 34px;
+  border-radius: var(--radius-button);
+  border: 1px solid var(--control-border);
+  background: var(--control-bg);
+  color: var(--text-color);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.apply-tags-button { border-color: transparent; background: var(--primary-color); color: var(--on-primary); font-weight: 500; }
+.apply-tags-button:disabled { opacity: 0.45; cursor: not-allowed; }
 .spin { animation: spin 700ms linear infinite; }
-.menu-swap-enter-active, .menu-swap-leave-active { transition: opacity 120ms ease, transform 150ms ease; }
-.menu-swap-enter-from { opacity: 0; transform: scaleX(.88); }
-.menu-swap-leave-to { opacity: 0; transform: scaleX(.94); }
+.menu-swap-enter-active, .menu-swap-leave-active { transition: opacity 120ms ease, transform 140ms ease; }
+.menu-swap-enter-from { opacity: 0; transform: scale(0.96); }
+.menu-swap-leave-to { opacity: 0; transform: scale(0.96); }
 .icon-swap-enter-active, .icon-swap-leave-active { transition: opacity 100ms ease, transform 140ms ease; }
-.icon-swap-enter-from { opacity: 0; transform: rotate(-45deg) scale(.65); }
-.icon-swap-leave-to { opacity: 0; transform: rotate(45deg) scale(.65); }
-@keyframes lineGrow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-@keyframes frameDrop { from { opacity: 0; transform: scaleY(.02); } to { opacity: 1; transform: scaleY(1); } }
-@keyframes itemDrawer { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: translateX(0); } }
-@keyframes inlineReveal { from { opacity: 0; transform: scaleX(.82); } to { opacity: 1; transform: scaleX(1); } }
+.icon-swap-enter-from { opacity: 0; transform: rotate(-45deg) scale(0.65); }
+.icon-swap-leave-to { opacity: 0; transform: rotate(45deg) scale(0.65); }
+@keyframes frameDrop { from { opacity: 0; transform: translateY(-6px) scale(0.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes inlineReveal { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes spin { to { transform: rotate(360deg); } }
-.context-menu-leave-active { pointer-events: none; animation: layerHold 260ms linear both; }
-.context-menu-leave-active .context-anchor { overflow: hidden; }
-.context-menu-leave-active .context-items,
-.context-menu-leave-active .inline-replace,
-.context-menu-leave-active .tag-quick-picker { animation: menuContentsUp 150ms ease-in both; }
-.context-menu-leave-active .context-panel { animation: menuFrameUp 210ms cubic-bezier(.4,0,.8,.2) both; overflow: hidden; }
-.context-menu-leave-active .context-line { animation: lineRetract 90ms ease-in 165ms both; }
-@keyframes menuContentsUp { to { opacity: 0; transform: translateY(-18px); } }
-@keyframes menuFrameUp { 0% { opacity: 1; transform: scaleY(1); } 100% { opacity: 0; transform: translateY(-14px) scaleY(.04); } }
-@keyframes lineRetract { to { transform: scaleX(0); } }
-@keyframes layerHold { from { opacity: 1; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .context-line, .context-panel, .context-items > button, .inline-replace { animation: none; opacity: 1; transform: none; } }
+.context-menu-leave-active { pointer-events: none; transition: opacity 120ms ease; }
+.context-menu-leave-to { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .context-panel, .inline-replace { animation: none; opacity: 1; transform: none; } }
 </style>

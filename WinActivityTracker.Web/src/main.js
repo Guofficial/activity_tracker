@@ -24,12 +24,12 @@ import { useTheme } from './composables/useTheme.js'
 const apiBase = ''
 
 async function boot() {
-  await initI18n()
-  await loadActivityDay()
-
-  // Apply theme BEFORE mounting so the first paint already has correct colors
+  // 在发起任何异步初始化请求前先写入主题变量，避免首屏闪烁
   const { applyTheme } = useTheme()
   applyTheme()
+
+  await initI18n()
+  await loadActivityDay()
 
   const app = createApp(App)
 

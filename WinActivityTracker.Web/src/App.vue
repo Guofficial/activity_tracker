@@ -1,44 +1,62 @@
 <!--
-  Root Vue component — Memphis style navbar + router-view with page transitions.
-  Theme classes (theme-* / dark-mode) are applied to <html> by useTheme().
+  Root Vue component — Dual Design-System Navigation Shell (Fluent 2 & Material Design 3).
 -->
 <template>
-  <div id="app">
-    <nav class="memphis-navbar">
-      <div class="navbar-container">
-        <div class="navbar-brand">
-          <div class="brand-deco"></div>
-          <router-link to="/" class="brand-link">
+  <div id="app" class="app-shell">
+    <header class="app-header">
+      <div class="header-container">
+        <router-link to="/" class="brand-link" aria-label="WinActivityTracker">
+          <span class="brand-icon-wrap" aria-hidden="true">
             <span v-html="brandIconRaw" class="brand-icon"></span>
+          </span>
+          <span class="brand-text">Activity Tracker</span>
+        </router-link>
+
+        <nav ref="navMenuRef" class="header-nav" aria-label="Primary">
+          <div class="nav-sliding-frame" :style="navFrameStyle" aria-hidden="true"></div>
+          <router-link
+            class="nav-item"
+            to="/"
+            :class="{ active: $route.path === '/' }"
+            :aria-current="$route.path === '/' ? 'page' : undefined"
+          >
+            <LayoutDashboard :size="17" aria-hidden="true" class="nav-icon" />
+            <span>{{ t('nav.dashboard') }}</span>
           </router-link>
-        </div>
-        <div class="navbar-menu" ref="navMenuRef" @pointermove="onNavMouseMove" @pointerleave="releaseNavAttraction">
-          <div class="nav-frame" :style="navFrameStyle" :class="{ moving: navMoving, attracted: navAttracted }"></div>
-          <router-link class="nav-item" data-nav-key="dashboard" to="/" :class="{ active: $route.path === '/', magnetic: navMagneticKey === 'dashboard' }" @focus="focusNavItem($event.currentTarget)">
-            {{ t('nav.dashboard') }}
+          <router-link
+            class="nav-item"
+            to="/history"
+            :class="{ active: $route.path === '/history' }"
+            :aria-current="$route.path === '/history' ? 'page' : undefined"
+          >
+            <History :size="17" aria-hidden="true" class="nav-icon" />
+            <span>{{ t('nav.history') }}</span>
           </router-link>
-          <router-link class="nav-item" data-nav-key="history" to="/history" :class="{ active: $route.path === '/history', magnetic: navMagneticKey === 'history' }" @focus="focusNavItem($event.currentTarget)">
-            {{ t('nav.history') }}
+          <router-link
+            class="nav-item"
+            to="/settings"
+            :class="{ active: $route.path === '/settings' }"
+            :aria-current="$route.path === '/settings' ? 'page' : undefined"
+          >
+            <Settings :size="17" aria-hidden="true" class="nav-icon" />
+            <span>{{ t('nav.settings') }}</span>
           </router-link>
-          <router-link class="nav-item" data-nav-key="settings" to="/settings" :class="{ active: $route.path === '/settings', magnetic: navMagneticKey === 'settings' }" @focus="focusNavItem($event.currentTarget)">
-            {{ t('nav.settings') }}
-          </router-link>
-        </div>
-        <div class="navbar-actions">
+        </nav>
+
+        <div class="header-actions">
           <button
+            type="button"
             class="theme-toggle"
             @click="toggleDark"
             :title="isDark ? t('app.lightMode') : t('app.darkMode')"
             :aria-label="isDark ? t('app.lightMode') : t('app.darkMode')"
             :aria-pressed="isDark"
           >
-            <component :is="isDark ? Sun : Moon" :size="20" aria-hidden="true" />
+            <component :is="isDark ? Sun : Moon" :size="18" aria-hidden="true" />
           </button>
         </div>
       </div>
-    </nav>
-
-    <div class="page-color-wash" aria-hidden="true"></div>
+    </header>
 
     <main class="main-content memphis-background">
       <div class="page-container">
@@ -55,26 +73,26 @@ import { useI18n } from './i18n/index.js'
 import { useTheme } from './composables/useTheme.js'
 import { useSelectionFrame } from './composables/useSelectionFrame.js'
 import { useRoute } from 'vue-router'
-import { watch, onMounted, onBeforeUnmount, nextTick, ref, computed } from 'vue'
+import { watch, computed, ref, nextTick } from 'vue'
 import PageTransition from './components/PageTransition.vue'
-import { Sun, Moon } from '@lucide/vue'
+import { Sun, Moon, LayoutDashboard, History, Settings } from '@lucide/vue'
 import timerIconRaw from './ico/timer.svg?raw'
 import settingsIconRaw from './ico/settings.svg?raw'
 
-const { t } = useI18n()
-const { isDark, toggleDark, activeTheme, overrides } = useTheme()
+const { t, locale } = useI18n()
+const { uiStyle, isDark, toggleDark, activeTheme, overrides } = useTheme()
 const route = useRoute()
+const navMenuRef = ref(null)
+const { style: navFrameStyle, reset: updateNavFrame } = useSelectionFrame(navMenuRef, '.nav-item', '.nav-item.active')
 
-// Brand icon raw SVG content changes based on current route
-const brandIconRaw = computed(() => {
-  const path = route.path
-  if (path === '/settings') {
-    return settingsIconRaw
-  }
-  return timerIconRaw
+watch([() => route.path, locale, uiStyle], () => {
+  nextTick(updateNavFrame)
 })
 
-// Update favicon based on route and dark mode
+const brandIconRaw = computed(() => {
+  return route.path === '/settings' ? settingsIconRaw : timerIconRaw
+})
+
 function updateFavicon(path) {
   const isSettings = path === '/settings'
   const svgRaw = isSettings ? settingsIconRaw : timerIconRaw
@@ -82,7 +100,7 @@ function updateFavicon(path) {
   const dark = document.documentElement.classList.contains('dark-mode')
   const strokeColor = dark
     ? '#ffffff'
-    : getComputedStyle(document.documentElement).getPropertyValue('--primary-color').trim() || '#6B7FD7'
+    : getComputedStyle(document.documentElement).getPropertyValue('--primary-color').trim() || '#0067C0'
   const svgContent = svgRaw.replace(/stroke:\s*currentColor/g, 'stroke: ' + strokeColor)
   const dataUri = 'data:image/svg+xml,' + encodeURIComponent(svgContent)
 
@@ -98,243 +116,175 @@ function updateFavicon(path) {
   }
 }
 
-// Dynamic favicon based on route and dark mode
-watch([() => route.path, isDark, activeTheme, overrides], () => {
+watch([() => route.path, isDark, activeTheme, uiStyle, overrides], () => {
   updateFavicon(route.path)
 }, { immediate: true, flush: 'post' })
-
-const navMenuRef = ref(null)
-const { style: navFrameStyle, hover: onNavMouseMove, reset: releaseNavAttraction, select: focusNavItem } = useSelectionFrame(navMenuRef, '.nav-item', '.nav-item.active')
-const navMoving = ref(false)
-const navAttracted = ref(false)
-const navMagneticKey = ref('')
-watch(() => route.path, releaseNavAttraction)
 </script>
 
 <style lang="scss" scoped>
-.memphis-navbar {
-  background: var(--surface-card);
-  border-bottom: 2px solid var(--border-color);
+.app-header {
   position: sticky;
   top: 0;
   z-index: 1000;
-  transition: all 0.3s;
+  background-color: var(--nav-bg);
+  background-image: var(--nav-acrylic-noise, none);
+  background-size: 128px 128px;
+  backdrop-filter: var(--nav-blur);
+  border-bottom: var(--nav-border);
+  transition: border-color var(--motion-normal) var(--motion-standard);
 }
 
-.navbar-container {
-  max-width: 1400px;
-  margin: 0 auto;
-  padding: 0 24px;
+.header-container {
+  max-width: var(--page-max-width);
+  margin-inline: auto;
+  padding-inline: 24px;
+  min-height: var(--navbar-height);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 64px;
-  gap: 32px;
-  flex-wrap: wrap;
+  gap: 20px;
+}
 
-  @media (max-width: 768px) {
-    height: auto;
-    min-height: 64px;
-    padding: 12px 16px;
-    gap: 16px;
+.brand-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: var(--text-color);
+  padding: 6px 10px 6px 6px;
+  border-radius: var(--radius-md);
+  flex-shrink: 0;
+  transition: background-color var(--motion-fast) var(--motion-standard);
+
+  &:hover {
+    background: var(--state-hover);
   }
 }
 
-.navbar-brand {
-  position: relative;
+.brand-icon-wrap {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-control);
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  display: grid;
+  place-items: center;
+  transition:
+    border-radius var(--motion-normal) var(--motion-standard),
+    background-color var(--motion-normal) var(--motion-standard);
+}
 
-  .brand-deco {
-    position: absolute;
-    top: -6px;
-    left: -6px;
-    width: 12px;
-    height: 12px;
-    background: var(--accent-color);
-    clip-path: polygon(50% 0%, 100% 100%, 0% 100%);
-    opacity: 0;
-    transition: opacity 0.3s;
-  }
+.brand-icon {
+  width: 20px;
+  height: 20px;
+  display: block;
 
-  .brand-link {
-    font-size: 1.5rem;
-    font-weight: 700;
-    color: var(--text-color);
-    text-decoration: none;
-    padding: 6px 12px;
-    border: 2px solid transparent;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    position: relative;
-    transition: all 0.3s ease;
-
-    .brand-icon {
-      width: 28px;
-      height: 28px;
-      display: block;
-      color: color-mix(in srgb, var(--primary-color) 80%, transparent);
-      transition: color 0.3s;
-
-      :deep(svg) {
-        display: block;
-        width: 100%;
-        height: 100%;
-      }
-    }
-
-    .dark-mode & .brand-icon {
-      color: #ffffff;
-    }
-
-    &:hover {
-      border-color: var(--primary-color);
-      transform: translateY(-2px);
-
-      & + .brand-deco {
-        opacity: 1;
-      }
-    }
-  }
-
-  &:hover .brand-deco {
-    opacity: 1;
+  :deep(svg) {
+    display: block;
+    width: 100%;
+    height: 100%;
   }
 }
 
-.navbar-menu {
+.brand-text {
+  font-family: var(--ui-font-display);
+  font-weight: 600;
+  font-size: 0.98rem;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.header-nav {
   position: relative;
   display: flex;
+  align-items: center;
   gap: 4px;
-
-  @media (max-width: 768px) {
-    flex-wrap: wrap;
-    gap: 2px;
-    width: 100%;
-    order: 3;
-    justify-content: center;
-  }
 }
 
-.nav-frame {
+.nav-sliding-frame {
   position: absolute;
   top: 0;
   left: 0;
-  height: 100%;
-  border: 3px solid color-mix(in srgb, var(--text-color) 80%, transparent);
+  border-radius: var(--radius-control);
+  background: var(--state-hover);
   pointer-events: none;
-  box-shadow: 0 0 0 transparent;
   z-index: 0;
   transition:
-    left 0.34s cubic-bezier(0.22, 0.72, 0.18, 1),
-    width 0.3s cubic-bezier(0.22, 0.72, 0.18, 1),
-    transform 0.12s ease-out,
-    box-shadow 0.15s ease-out,
-    border-color 0.12s ease-out;
-  will-change: left, width, transform;
-}
-
-.nav-frame.attracted {
-  border-color: var(--text-color);
-  transform: translateY(-2px);
-  box-shadow: 4px 4px 0 color-mix(in srgb, var(--primary-color) 80%, transparent);
+    left 260ms var(--motion-decel),
+    top 260ms var(--motion-decel),
+    width 260ms var(--motion-decel),
+    height 260ms var(--motion-decel),
+    border-radius var(--motion-normal) var(--motion-standard);
 }
 
 .nav-item {
   position: relative;
   z-index: 1;
-  padding: 10px 18px;
-  color: var(--text-color);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: var(--radius-control);
+  color: var(--text-color-secondary);
   text-decoration: none;
-  font-weight: 600;
-  letter-spacing: 0.5px;
+  font-weight: 500;
   font-size: 0.9rem;
-  border: 2px solid transparent;
-  background: transparent;
-  transition: all 0.2s ease;
+  white-space: nowrap;
+  transition:
+    background-color var(--motion-fast) var(--motion-standard),
+    color var(--motion-fast) var(--motion-standard),
+    border-radius var(--motion-normal) var(--motion-standard);
 
-  @media (max-width: 768px) {
-    padding: 8px 12px;
-    font-size: 0.8rem;
-    letter-spacing: 0.3px;
+  &:hover:not(.active) {
+    background: var(--state-hover);
+    color: var(--text-color);
   }
 
-  &:hover,
-  &.magnetic {
-    transform: translateY(-2px);
+  &.active {
+    color: var(--text-color);
+    font-weight: 600;
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .nav-frame,
-  .nav-item { transition-duration: 0.01ms; }
-}
-
-.navbar-actions {
+.header-actions {
   display: flex;
-  gap: 12px;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .theme-toggle {
-  width: 40px;
-  height: 40px;
-  border: 2px solid var(--border-color);
-  background: transparent;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-button);
+  border: 1px solid var(--control-border);
+  border-bottom-color: var(--control-border-bottom);
+  background: var(--control-bg);
   color: var(--text-color);
   cursor: pointer;
-  font-size: 1.1rem;
-  transition: all 0.3s ease;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-
-  // Small accent dot - only show on hover
-  &::before {
-    content: '';
-    position: absolute;
-    top: -4px;
-    right: -4px;
-    width: 8px;
-    height: 8px;
-    background: var(--accent-color);
-    border-radius: 50%;
-    opacity: 0;
-    transition: opacity 0.3s;
-  }
+  display: grid;
+  place-items: center;
+  transition:
+    background-color var(--motion-fast) var(--motion-standard),
+    border-color var(--motion-fast) var(--motion-standard),
+    border-radius var(--motion-normal) var(--motion-standard),
+    transform 100ms ease;
 
   &:hover {
-    border-color: var(--primary-color);
-    transform: translateY(-2px);
-
-    &::before {
-      opacity: 1;
-    }
+    background: var(--control-bg-hover);
+    color: var(--primary-color);
   }
 
   &:active {
-    transform: translateY(0);
+    transform: scale(0.94);
   }
 }
 
 .main-content {
-  max-width: 1400px;
-  margin: 0 auto;
-  padding: 32px 24px;
-  min-height: calc(100vh - 64px);
-
-  @media (max-width: 768px) {
-    padding: 16px 12px;
-  }
-}
-
-.page-color-wash {
-  position: fixed;
-  inset: 0;
-  z-index: 900;
-  pointer-events: none;
-  background: var(--primary-color);
-  opacity: 0.03;
-  transition: background-color 0.3s ease;
+  max-width: var(--page-max-width);
+  margin-inline: auto;
+  padding: 28px 24px 48px;
+  min-height: calc(100dvh - var(--navbar-height));
 }
 
 .page-container {
@@ -343,12 +293,38 @@ watch(() => route.path, releaseNavAttraction)
   min-height: 400px;
 }
 
-// Dark mode - subtle glow only on interaction
-.dark-mode {
-  .nav-item:hover,
-  .theme-toggle:hover,
-  .brand-link:hover {
-    box-shadow: 0 0 8px color-mix(in srgb, var(--primary-color) 30%, transparent);
+@media (max-width: 820px) {
+  .header-container {
+    flex-wrap: wrap;
+    padding: 10px 16px;
+    gap: 10px;
+  }
+
+  .brand-text {
+    display: none;
+  }
+
+  .header-nav {
+    order: 3;
+    width: 100%;
+    justify-content: center;
+    padding-top: 4px;
+    border-top: 1px solid color-mix(in oklab, var(--border-color) 45%, transparent);
+  }
+
+  .nav-item {
+    padding: 7px 12px;
+    font-size: 0.85rem;
+  }
+
+  .main-content {
+    padding: 18px 14px 36px;
+  }
+}
+
+@media (forced-colors: active) {
+  .nav-item.active {
+    outline: 2px solid Highlight;
   }
 }
 </style>

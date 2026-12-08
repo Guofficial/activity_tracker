@@ -1,224 +1,234 @@
-// Memphis Theme Configuration
-// This is the single source of truth for all theme colors. Edit values here to
-// change the look of the entire app. No SCSS recompilation needed — themes are
-// applied at runtime via CSS variables.
-//
-// Each theme is a flat map of CSS variable names (without `--`) to color
-// values. The active theme is applied by writing each entry to
-// `document.documentElement.style.setProperty`.
-//
-// To add a new theme:
-//   1. Add an entry to THEMES below.
-//   2. (Optional) Reference it from `useTheme` / settings UI.
-//
-// To add a new variable:
-//   1. Add the key to every theme map.
-//   2. Use it in SCSS via `var(--your-key, fallback)`.
+// Dual Design-System Theme Configuration (Fluent 2 + Material Design 3)
+// Single source of truth for design systems and color palettes.
+// Runtime surface tokens are derived dynamically in useTheme.js so every
+// accent palette harmonizes with both Windows 11 Fluent and Material You (MD3).
 
-// 80s Memphis — warm palette tuned to reduce visual fatigue
-export const memphis80s = {
-  // Core palette
-  'primary-color': '#F4A261',        // Warm orange
-  'secondary-color': '#E76F51',      // Coral red
-  'accent-color': '#2A9D8F',         // Teal
-  'success-color': '#2A9D8F',
-  'warning-color': '#F4A261',
-  'danger-color': '#E76F51',
-
-  // Surfaces
-  'surface-ground': '#FFFFFF',
-  'surface-card': '#FFFFFF',
-  'surface-100': '#F5F5F5',
-  'surface-200': '#E5E5E5',
-  'surface-300': '#CCCCCC',
-  'surface-400': '#777777',
-
-  // Text & borders
-  'text-color': '#000000',
-  'border-color': '#000000',
+export const UI_STYLES = {
+  fluent: {
+    id: 'fluent',
+    name: 'Fluent',
+    badge: 'Windows 11',
+  },
+  md3: {
+    id: 'md3',
+    name: 'Material 3',
+    badge: 'Material You',
+  },
 }
 
-// Modern Memphis — cooler tones, softer contrast
-export const memphisModern = {
-  'primary-color': '#6B7FD7',        // Soft blue
-  'secondary-color': '#DD7596',      // Rose pink
-  'accent-color': '#4ECDC4',         // Turquoise
-  'success-color': '#4ECDC4',
-  'warning-color': '#6B7FD7',
-  'danger-color': '#DD7596',
+export const DEFAULT_UI_STYLE = 'fluent'
 
-  'surface-ground': '#FFFFFF',
-  'surface-card': '#FFFFFF',
-  'surface-100': '#F5F5F5',
-  'surface-200': '#E5E5E5',
-  'surface-300': '#CCCCCC',
-  'surface-400': '#777777',
+// ---------- Light Palettes ----------
 
-  'text-color': '#000000',
-  'border-color': '#000000',
+export const fluentAzure = {
+  'primary-color': '#0067C0',
+  'secondary-color': '#0F7B6C',
+  'accent-color': '#744DA9',
 }
 
-// Prism — the three-color combination shown by the circular preview, promoted
-// to a full theme. Accent and warning intentionally share the warm quarter so
-// the interface uses the same blue / rose / amber relationship as the orb.
-export const prismLight = {
-  'primary-color': '#6B7FD7',
-  'secondary-color': '#DD7596',
-  'accent-color': '#F4A261',
-  'success-color': '#6B7FD7',
-  'warning-color': '#F4A261',
-  'danger-color': '#DD7596',
-
-  'surface-ground': '#FFFFFF',
-  'surface-card': '#FFFFFF',
-  'surface-100': '#F5F5F5',
-  'surface-200': '#E5E5E5',
-  'surface-300': '#CCCCCC',
-  'surface-400': '#777777',
-
-  'text-color': '#000000',
-  'border-color': '#000000',
+export const md3Violet = {
+  'primary-color': '#6750A4',
+  'secondary-color': '#625B71',
+  'accent-color': '#7D5260',
 }
 
-// Garden Mist — airy blue with leaf green and muted coral
-export const gardenMist = {
-  'primary-color': '#C87773',
-  'secondary-color': '#77A67B',
-  'accent-color': '#B7E6F0',
-  'success-color': '#77A67B',
-  'warning-color': '#B7E6F0',
-  'danger-color': '#C87773',
-
-  'surface-ground': '#FFFFFF',
-  'surface-card': '#FFFFFF',
-  'surface-100': '#F5F5F5',
-  'surface-200': '#E5E5E5',
-  'surface-300': '#CCCCCC',
-  'surface-400': '#777777',
-
-  'text-color': '#000000',
-  'border-color': '#000000',
+export const sageMist = {
+  'primary-color': '#2E7D5B',
+  'secondary-color': '#3D7A80',
+  'accent-color': '#8C6239',
 }
 
-// Graphite — muted charcoal, slate blue and restrained red
-export const memphisDark = {
-  'primary-color': '#7895B2',
-  'secondary-color': '#9AA4AE',
-  'accent-color': '#657D96',
-  'success-color': '#657D96',
-  'warning-color': '#7895B2',
-  'danger-color': '#9AA4AE',
-
-  'surface-ground': '#000000',
-  'surface-card': '#101010',
-  'surface-100': '#181818',
-  'surface-200': '#2B2B2B',
-  'surface-300': '#424242',
-  'surface-400': '#A0A0A0',
-
-  'text-color': '#FFFFFF',
-  'border-color': '#666666',
+export const amberClay = {
+  'primary-color': '#B85D3B',
+  'secondary-color': '#2A7B76',
+  'accent-color': '#C08435',
 }
 
-// GitHub Dark — familiar neutral surfaces with calm blue and red accents
+export const roseQuartz = {
+  'primary-color': '#A8446C',
+  'secondary-color': '#5268B5',
+  'accent-color': '#2E8577',
+}
+
+// ヰ世界情緒（isekaijoucho.kamitsubaki.jp）角色浅色主题：
+// 主色取自裙摆与向日葵饰物的向日葵金，辅色取自宽袖内衬与苍绿穹顶的青碧色，
+// 点缀色取自长袜与向日葵叶的深橄榄苔绿，底色与文字沿用官网纯白画廊与 #171818 炭黑。
+export const isekaijouchoLight = {
+  'primary-color': '#B09117',
+  'secondary-color': '#367F85',
+  'accent-color': '#646A3E',
+}
+
+// ---------- Dark Palettes ----------
+
+export const fluentDark = {
+  'primary-color': '#60CDFF',
+  'secondary-color': '#6CCB5F',
+  'accent-color': '#C3A6FF',
+}
+
+export const md3Dark = {
+  'primary-color': '#D0BCFF',
+  'secondary-color': '#CCC2DC',
+  'accent-color': '#EFB8C8',
+}
+
 export const githubDark = {
   'primary-color': '#58A6FF',
-  'secondary-color': '#8B949E',
-  'accent-color': '#79C0FF',
-  'success-color': '#79C0FF',
-  'warning-color': '#58A6FF',
-  'danger-color': '#8B949E',
-
-  'surface-ground': '#000000',
-  'surface-card': '#101010',
-  'surface-100': '#181818',
-  'surface-200': '#2B2B2B',
-  'surface-300': '#424242',
-  'surface-400': '#A0A0A0',
-
-  'text-color': '#FFFFFF',
-  'border-color': '#666666',
+  'secondary-color': '#79C0FF',
+  'accent-color': '#A371F7',
 }
 
-// Kaf — deep aubergine, powder pink and dusky periwinkle
+export const emeraldDark = {
+  'primary-color': '#6DD5A0',
+  'secondary-color': '#7CCCE0',
+  'accent-color': '#F2B880',
+}
+
 export const kafDark = {
   'primary-color': '#FEB4C1',
-  'secondary-color': '#5A6CBC',
-  'accent-color': '#3B1E3D',
-  'success-color': '#5A6CBC',
-  'warning-color': '#FEB4C1',
-  'danger-color': '#3B1E3D',
-
-  'surface-ground': '#000000',
-  'surface-card': '#101010',
-  'surface-100': '#181818',
-  'surface-200': '#2B2B2B',
-  'surface-300': '#424242',
-  'surface-400': '#A0A0A0',
-
-  'text-color': '#FFFFFF',
-  'border-color': '#666666',
+  'secondary-color': '#9FAEEB',
+  'accent-color': '#D4A5E8',
 }
 
-// All built-in themes, keyed by id.
-// Add custom themes here or load them at runtime via useTheme().
 export const THEMES = {
-  'memphis-80s': {
-    id: 'memphis-80s',
-    name: '80s Memphis',
-    description: 'Warm orange and teal, classic 80s vibe',
+  'fluent-azure': {
+    id: 'fluent-azure',
+    name: 'Azure',
+    description: 'Clean Windows cobalt blue with teal and violet accents',
     isDark: false,
-    colors: memphis80s,
+    colors: fluentAzure,
   },
-  'memphis-modern': {
-    id: 'memphis-modern',
-    name: 'Modern Memphis',
-    description: 'Cool blues and turquoise, modern feel',
+  'md3-violet': {
+    id: 'md3-violet',
+    name: 'Material Violet',
+    description: 'Signature Material You baseline violet and plum tones',
     isDark: false,
-    colors: memphisModern,
+    colors: md3Violet,
   },
-  'prism-light': {
-    id: 'prism-light',
-    name: 'Prism',
-    description: 'The blue, rose and amber preview palette',
+  'sage-mist': {
+    id: 'sage-mist',
+    name: 'Sage Mist',
+    description: 'Calm botanical sage green with muted slate teal',
     isDark: false,
-    colors: prismLight,
+    colors: sageMist,
   },
-  'garden-mist': {
-    id: 'garden-mist',
-    name: 'Garden Mist',
-    description: 'Airy blue, leaf green and muted coral',
+  'amber-clay': {
+    id: 'amber-clay',
+    name: 'Warm Clay',
+    description: 'Warm terracotta paired with deep ocean teal',
     isDark: false,
-    colors: gardenMist,
+    colors: amberClay,
   },
-  'memphis-dark': {
-    id: 'memphis-dark',
-    name: 'Graphite',
-    description: 'Muted charcoal, slate blue and soft red',
+  'rose-quartz': {
+    id: 'rose-quartz',
+    name: 'Rose Quartz',
+    description: 'Soft roseberry with crisp periwinkle highlights',
+    isDark: false,
+    colors: roseQuartz,
+  },
+  'isekaijoucho': {
+    id: 'isekaijoucho',
+    name: 'IsekaiJoucho',
+    description: 'Sunflower gold, verdigris teal and moss olive on sunlit gallery ivory',
+    isDark: false,
+    colors: isekaijouchoLight,
+    surfaceOverrides: {
+      fluent: {
+        'surface-ground': '#F6F7F5',
+        'surface-card': '#FFFFFF',
+        'surface-elevated': '#FCFDFB',
+        'surface-100': '#F5F6F2',
+        'surface-200': '#E9EBE4',
+        'surface-300': '#D1D4C9',
+        'text-color': '#171818',
+        'text-color-secondary': '#545852',
+        'border-color': '#E1E3DC',
+        'primary-container': '#F8F3DC',
+        'on-primary-container': '#5C4B0E',
+        'secondary-container': '#E4F0F1',
+        'on-secondary-container': '#215156',
+        'settings-input-text': '#171818',
+      },
+      md3: {
+        'surface-ground': '#FFFFFF',
+        'surface-card': '#F7F7F3',
+        'surface-elevated': '#FFFFFF',
+        'surface-100': '#EFEFE9',
+        'surface-200': '#E5E6DD',
+        'surface-300': '#C9CCC0',
+        'text-color': '#171818',
+        'text-color-secondary': '#4F534C',
+        'border-color': '#D7D9CE',
+        'primary-container': '#F3ECCB',
+        'on-primary-container': '#5C4B0E',
+        'secondary-container': '#DDECEE',
+        'on-secondary-container': '#215156',
+        'settings-input-bg': '#FFFFFF',
+        'settings-input-text': '#171818',
+        'settings-input-placeholder': '#696E65',
+      },
+    },
+  },
+  'fluent-dark': {
+    id: 'fluent-dark',
+    name: 'Fluent Sky',
+    description: 'Windows 11 dark sky blue with luminous mint and lilac',
     isDark: true,
-    colors: memphisDark,
+    colors: fluentDark,
+  },
+  'md3-dark': {
+    id: 'md3-dark',
+    name: 'Material Night',
+    description: 'Material Design 3 dark lavender and soft rose accents',
+    isDark: true,
+    colors: md3Dark,
   },
   'github-dark': {
     id: 'github-dark',
     name: 'GitHub Dark',
-    description: 'Neutral charcoal with familiar blue accents',
+    description: 'Calm crisp blue with subtle purple highlights',
     isDark: true,
     colors: githubDark,
+  },
+  'emerald-dark': {
+    id: 'emerald-dark',
+    name: 'Emerald Night',
+    description: 'Fresh mint emerald with cyan and warm sand accents',
+    isDark: true,
+    colors: emeraldDark,
   },
   'kaf-dark': {
     id: 'kaf-dark',
     name: 'Kaf',
-    description: 'Aubergine, powder pink and periwinkle',
+    description: 'Powder pink, periwinkle and soft orchid on deep charcoal',
     isDark: true,
     colors: kafDark,
   },
 }
 
-export const DEFAULT_LIGHT_THEME = 'memphis-80s'
-export const DEFAULT_DARK_THEME = 'memphis-dark'
+// Map legacy saved theme IDs from older versions so upgrades stay seamless
+export const LEGACY_THEME_MAP = {
+  'memphis-80s': 'amber-clay',
+  'memphis-modern': 'fluent-azure',
+  'prism-light': 'rose-quartz',
+  'garden-mist': 'sage-mist',
+  'memphis-dark': 'fluent-dark',
+}
 
-// Feedback colors are independent of the user's decorative three-color palette.
+export const DEFAULT_LIGHT_THEME = 'fluent-azure'
+export const DEFAULT_DARK_THEME = 'fluent-dark'
+
+// Semantic status colors tuned for readability in both light and dark modes
 export const STATUS_COLORS = {
-  light: { 'success-color': '#176348', 'warning-color': '#805000', 'danger-color': '#AE2034' },
-  dark: { 'success-color': '#16654A', 'warning-color': '#845000', 'danger-color': '#A92838' },
+  light: {
+    'success-color': '#107C41',
+    'warning-color': '#9D5D00',
+    'danger-color': '#C42B1C',
+  },
+  dark: {
+    'success-color': '#6CCB5F',
+    'warning-color': '#FCE100',
+    'danger-color': '#FF99A4',
+  },
 }

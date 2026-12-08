@@ -1,160 +1,132 @@
-// Memphis Style Component Styles
+// Surface Card & Shared Component Primitives
+// Preserves legacy class names (.memphis-card, .memphis-input, etc.) so every
+// view works seamlessly while rendering authentic Fluent 2 or Material 3 chrome.
 
-@use './variables' as *;
-@use './mixins' as *;
-
-// Memphis Card — bold border frame + diagonal-lift hover, matching Dashboard period-selector style.
-// Border uses text-color (dark in light themes, light in dark themes) for natural dark-mode adaptation.
 .memphis-card {
-  background: var(--surface-card, $memphis-fallback-surface);
-  border: 3px solid color-mix(in srgb, var(--text-color) 80%, transparent);
-  padding: $memphis-spacing-lg;
+  background-color: var(--card-bg);
+  border: var(--card-border-width) solid var(--card-border-color);
+  border-radius: var(--radius-card);
+  padding: var(--card-padding);
+  box-shadow: var(--card-shadow);
   position: relative;
   overflow: visible;
-  transition: all $memphis-transition-normal;
-
-  // Corner decoration - only visible on hover
-  &::before {
-    content: '';
-    position: absolute;
-    top: -6px;
-    right: -6px;
-    width: 20px;
-    height: 20px;
-    background: var(--accent-color, $memphis-fallback-accent);
-    clip-path: polygon(50% 0%, 100% 100%, 0% 100%);
-    opacity: 0;
-    transition: opacity $memphis-transition-normal;
-  }
+  transition:
+    border-color var(--motion-normal) var(--motion-standard),
+    box-shadow var(--motion-normal) var(--motion-standard),
+    border-radius var(--motion-normal) var(--motion-standard);
 
   &:hover {
-    border-color: var(--text-color);
-    transform: translate(-2px, -2px);
-    box-shadow: 4px 4px 0 color-mix(in srgb, var(--primary-color) 80%, transparent);
-
-    &::before {
-      opacity: 1;
-    }
+    box-shadow: var(--card-shadow-hover);
   }
 
   &.variant-accent {
-    border-color: color-mix(in srgb, var(--accent-color) 80%, transparent);
-
-    &:hover {
-      border-color: var(--accent-color);
-      box-shadow: 4px 4px 0 color-mix(in srgb, var(--accent-color) 80%, transparent);
-    }
+    border-color: color-mix(in oklab, var(--accent-color) 36%, var(--card-border-color));
   }
 
   &.variant-secondary {
-    border-color: color-mix(in srgb, var(--secondary-color) 80%, transparent);
-
-    &:hover {
-      border-color: var(--secondary-color);
-      box-shadow: 4px 4px 0 color-mix(in srgb, var(--secondary-color) 80%, transparent);
-    }
-  }
-
-  &.no-deco::before {
-    display: none;
+    border-color: color-mix(in oklab, var(--secondary-color) 36%, var(--card-border-color));
   }
 }
 
-// Memphis Button
-.memphis-button {
-  border: 2px solid var(--primary-color, $memphis-fallback-primary);
-  background: transparent;
-  color: var(--text-color, $memphis-fallback-text);
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  padding: 10px 20px;
-  position: relative;
-  overflow: hidden;
-  cursor: pointer;
-  transition: all $memphis-transition-normal;
-  
-  &::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: -100%;
-    width: 100%;
-    height: 100%;
-    background: var(--primary-color, $memphis-fallback-primary);
-    transition: left $memphis-transition-normal;
-    z-index: 0;
-  }
-  
-  span {
-    position: relative;
-    z-index: 1;
-  }
-  
+html[data-ui-style='fluent'] .memphis-card {
+  background-image: var(--card-acrylic-noise, none);
+  background-size: 128px 128px;
+  backdrop-filter: var(--card-blur);
+
   &:hover {
-    color: var(--surface-card, $memphis-fallback-surface);
-    transform: translateY(-2px);
-    box-shadow: 0 4px 0 var(--primary-color, $memphis-fallback-primary);
-    
-    &::before {
-      left: 0;
-    }
-  }
-  
-  &:active {
-    transform: translateY(0);
-    box-shadow: none;
+    border-color: color-mix(in oklab, var(--text-color) 14%, var(--card-border-color));
   }
 }
 
-// Memphis Tag
+html[data-dragging-opacity='1'] .memphis-card,
+html[data-dragging-opacity='1'] .app-header,
+html[data-dragging-opacity='1'] .status-banner,
+html[data-dragging-opacity='1'] .alert-banner,
+html[data-dragging-opacity='1'] .error-banner,
+html[data-dragging-opacity='1'] .ui-notice,
+html[data-dragging-opacity='1'] .settings-tabs-nav .p-tablist-tab-list {
+  transition: none !important;
+}
+
+html[data-ui-style='md3'] .memphis-card {
+  &:hover {
+    border-color: color-mix(in oklab, var(--primary-color) 22%, var(--card-border-color));
+  }
+}
+
+.memphis-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 8px 18px;
+  border-radius: var(--radius-button);
+  border: 1px solid var(--control-border);
+  border-bottom-color: var(--control-border-bottom);
+  background: var(--control-bg);
+  color: var(--text-color);
+  font-weight: 500;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--motion-standard),
+    border-color var(--motion-fast) var(--motion-standard),
+    box-shadow var(--motion-fast) var(--motion-standard),
+    transform 100ms ease;
+
+  &:hover:not(:disabled) {
+    background: var(--control-bg-hover);
+    border-color: color-mix(in oklab, var(--primary-color) 42%, var(--control-border));
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+}
+
 .memphis-tag {
   display: inline-flex;
   align-items: center;
-  padding: 4px 10px;
-  border: 2px solid var(--primary-color, $memphis-fallback-primary);
-  background: transparent;
-  color: var(--text-color, $memphis-fallback-text);
-  font-weight: 600;
-  font-size: 0.85rem;
-  letter-spacing: 0.5px;
-  position: relative;
-  transition: all $memphis-transition-fast;
-  
-  &:hover {
-    background: var(--primary-color, $memphis-fallback-primary);
-    color: var(--surface-card, $memphis-fallback-surface);
-  }
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in oklab, var(--primary-color) 28%, transparent);
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  font-weight: 500;
+  font-size: 0.82rem;
+  transition: background-color var(--motion-fast) var(--motion-standard);
 }
 
-// Memphis Input
 .memphis-input {
-  border: 2px solid var(--surface-200, #E0E0E0);
-  background: var(--surface-card, $memphis-fallback-surface);
+  border: 1px solid var(--control-border);
+  border-bottom-color: var(--control-border-bottom);
+  border-radius: var(--radius-control);
+  background: var(--settings-input-bg);
   padding: 8px 12px;
-  font-size: 1rem;
-  color: var(--text-color, $memphis-fallback-text);
-  transition: all $memphis-transition-fast;
-  
+  font-size: 0.92rem;
+  color: var(--text-color);
+  transition:
+    border-color var(--motion-fast) var(--motion-standard),
+    box-shadow var(--motion-fast) var(--motion-standard),
+    background-color var(--motion-fast) var(--motion-standard);
+
   &:focus {
     outline: none;
-    border-color: var(--primary-color, $memphis-fallback-primary);
+    border-color: var(--primary-color);
   }
-  
+
   &::placeholder {
-    color: var(--surface-400, #999);
+    color: var(--settings-input-placeholder);
   }
 }
 
-// Dark mode — subtle glow on interaction. Shadow offset matches the card's
-// 4px 4px pattern; neon glow layered behind for extra depth on dark backgrounds.
-.dark-mode {
-  .memphis-card:hover {
-    box-shadow: 4px 4px 0 color-mix(in srgb, var(--primary-color) 80%, transparent),
-                0 0 12px color-mix(in srgb, var(--primary-color) 20%, transparent);
-  }
+html[data-ui-style='fluent'] .memphis-input:focus {
+  border-bottom-width: 2px;
+  border-bottom-color: var(--primary-color);
+}
 
-  .memphis-button:hover {
-    box-shadow: 0 4px 0 var(--primary-color, $memphis-fallback-primary),
-                0 0 12px color-mix(in srgb, var(--primary-color) 20%, transparent);
-  }
+html[data-ui-style='md3'] .memphis-input:focus {
+  box-shadow: 0 0 0 1px var(--primary-color);
 }

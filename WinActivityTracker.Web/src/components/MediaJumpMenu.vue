@@ -50,25 +50,50 @@ useFloatingMenuDismiss({
 
 <style scoped>
 .media-menu-layer { position: fixed; inset: 0; z-index: 10000020; pointer-events: none; }
-.media-menu-anchor { position: fixed; width: 276px; pointer-events: auto; font-family: inherit; }
-.media-menu-line { height: 2px; background: var(--text-color); transform-origin: left; animation: mediaLine 120ms ease-out both; }
-.media-menu-panel { padding: 11px; border: 2px solid var(--text-color); border-top: 0; background: var(--surface-card); color: var(--text-color); box-shadow: 5px 6px 0 color-mix(in srgb, var(--primary-color) 20%, transparent); display: grid; gap: 8px; transform-origin: top; animation: mediaPanel 170ms cubic-bezier(.2,.8,.2,1) 90ms both; }
-.media-menu-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-color-secondary); font-size: .78rem; }
-.media-menu-actions { display: grid; grid-template-columns: 1fr 1.35fr; gap: 6px; }
-.media-menu-actions button { min-height: 34px; padding: 5px 8px; border: 1px solid var(--surface-300); background: transparent; color: var(--text-color); font: inherit; display: inline-flex; align-items: center; justify-content: center; gap: 5px; cursor: pointer; }
-.media-menu-actions .confirm { border-color: var(--primary-color); background: var(--primary-color); color: var(--on-primary); }
-@keyframes mediaLine { from { transform: scaleX(0); } }
-@keyframes mediaPanel { from { opacity: 0; transform: scaleY(.05); } }
-.media-menu-leave-active { pointer-events: none; animation: mediaHold 260ms linear both; }
-.media-menu-leave-active .media-menu-anchor { overflow: hidden; }
-.media-menu-leave-active .media-menu-panel { animation: mediaPanelUp 210ms cubic-bezier(.4,0,.8,.2) both; overflow: hidden; }
-.media-menu-leave-active .media-menu-panel > strong,
-.media-menu-leave-active .media-menu-title,
-.media-menu-leave-active .media-menu-actions { animation: mediaContentsUp 150ms ease-in both; }
-.media-menu-leave-active .media-menu-line { animation: mediaLineRetract 90ms ease-in 165ms both; }
-@keyframes mediaContentsUp { to { opacity: 0; transform: translateY(-16px); } }
-@keyframes mediaPanelUp { to { opacity: 0; transform: translateY(-12px) scaleY(.04); } }
-@keyframes mediaLineRetract { to { transform: scaleX(0); } }
-@keyframes mediaHold { from { opacity: 1; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .media-menu-line, .media-menu-panel { animation: none; } }
+.media-menu-anchor { position: fixed; width: 288px; pointer-events: auto; font-family: inherit; }
+.media-menu-line { display: none; }
+.media-menu-panel {
+  padding: 14px 16px;
+  border: var(--flyout-border);
+  border-radius: var(--radius-md);
+  background: var(--flyout-bg);
+  backdrop-filter: var(--flyout-blur);
+  color: var(--text-color);
+  box-shadow: var(--flyout-shadow);
+  display: grid;
+  gap: 8px;
+  transform-origin: top left;
+  animation: mediaPanel 160ms var(--motion-decel) both;
+}
+.media-menu-panel strong { font-size: 0.9rem; font-weight: 600; }
+.media-menu-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-color-secondary); font-size: 0.8rem; }
+.media-menu-actions { display: grid; grid-template-columns: 1fr 1.35fr; gap: 8px; margin-top: 4px; }
+.media-menu-actions button {
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: var(--radius-button);
+  border: 1px solid var(--control-border);
+  background: var(--control-bg);
+  color: var(--text-color);
+  font: 500 0.82rem/1 var(--ui-font-sans);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--motion-standard);
+}
+.media-menu-actions button:hover { background: var(--control-bg-hover); }
+.media-menu-actions .confirm {
+  border-color: transparent;
+  background: var(--primary-color);
+  color: var(--on-primary);
+}
+.media-menu-actions .confirm:hover {
+  background: color-mix(in oklab, var(--primary-color) 88%, var(--text-color));
+}
+@keyframes mediaPanel { from { opacity: 0; transform: translateY(-6px) scale(0.96); } }
+.media-menu-leave-active { pointer-events: none; transition: opacity 120ms ease; }
+.media-menu-leave-to { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .media-menu-panel { animation: none; } }
 </style>

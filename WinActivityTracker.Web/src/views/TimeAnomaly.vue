@@ -304,36 +304,36 @@ onMounted(load)
 
 .time-anomaly-page.embedded .status-card { margin-top: 0; }
 
-
-
 .section-title {
+  font-family: var(--ui-font-display);
   font-size: 1rem;
   font-weight: 600;
-  letter-spacing: 0.5px;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
   color: var(--text-color);
 }
 
 .memphis-box {
-  background: var(--surface-card);
-  border: 2px solid var(--surface-200);
-  padding: 20px;
-  transition: border-color 0.3s ease;
-
-  &:hover {
-    border-color: var(--primary-color);
-  }
+  background: var(--card-bg);
+  border: var(--card-border-width) solid var(--card-border-color);
+  border-radius: var(--radius-card);
+  box-shadow: var(--card-shadow);
+  padding: var(--card-padding);
+  transition:
+    background-color var(--motion-normal) var(--motion-standard),
+    border-color var(--motion-normal) var(--motion-standard),
+    border-radius var(--motion-normal) var(--motion-standard),
+    box-shadow var(--motion-normal) var(--motion-standard);
 }
 
 .list-card {
-  margin-top: 24px;
+  margin-top: 20px;
   min-height: 200px;
 }
 
 .status-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
   margin-bottom: 16px;
 }
 
@@ -342,16 +342,18 @@ onMounted(load)
   flex-direction: column;
   gap: 4px;
   padding: 12px 16px;
-  border: 2px solid var(--surface-200);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--card-border-color);
   background: var(--surface-100);
 
   span {
-    font-size: 0.85rem;
+    font-size: 0.8rem;
     color: var(--text-color-secondary);
   }
 
   b {
-    font-size: 1.1rem;
+    font-family: var(--ui-font-mono);
+    font-size: 1.05rem;
     color: var(--text-color);
     word-break: break-all;
   }
@@ -359,26 +361,27 @@ onMounted(load)
 
 .status-actions {
   display: flex;
-  gap: 12px;
+  gap: 10px;
 }
 
 .current-time-state {
   margin-bottom: 16px;
-  padding: 12px 14px;
-  border: 2px solid var(--success-color);
-  background: color-mix(in srgb, var(--success-color) 8%, var(--surface-card));
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid color-mix(in oklab, var(--success-color) 36%, transparent);
+  background: color-mix(in oklab, var(--success-color) 10%, var(--surface-card));
   color: var(--text-color);
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 
   > svg { color: var(--success-color); flex: 0 0 auto; }
   > div { display: grid; gap: 3px; }
-  b { font-size: .92rem; }
-  span { color: var(--text-color-secondary); font-size: .78rem; }
-  &.unavailable { border-color: var(--surface-300); background: var(--surface-100); }
-  &.unavailable > svg { color: var(--surface-400); }
-  &.problem { border-color: var(--warning-color); background: color-mix(in srgb, var(--warning-color) 9%, var(--surface-card)); }
+  b { font-size: 0.92rem; }
+  span { color: var(--text-color-secondary); font-size: 0.8rem; }
+  &.unavailable { border-color: var(--card-border-color); background: var(--surface-100); }
+  &.unavailable > svg { color: var(--text-color-secondary); }
+  &.problem { border-color: color-mix(in oklab, var(--warning-color) 40%, transparent); background: color-mix(in oklab, var(--warning-color) 10%, var(--surface-card)); }
   &.problem > svg { color: var(--warning-color); }
 }
 
@@ -386,37 +389,35 @@ onMounted(load)
   display: grid;
   gap: 14px;
   padding: 16px;
-  border: 2px solid var(--surface-200);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--card-border-color);
   margin-bottom: 12px;
   background: var(--surface-card);
-  transition: border-color 0.2s ease, transform 0.2s ease;
+  transition: border-color var(--motion-fast) var(--motion-standard), box-shadow var(--motion-fast) var(--motion-standard);
 
   &:hover {
-    border-color: var(--primary-color);
-    transform: translateY(-1px);
+    border-color: color-mix(in oklab, var(--primary-color) 48%, var(--card-border-color));
+    box-shadow: var(--card-shadow);
   }
 
   .badge {
-    padding: 2px 10px;
-    border: 2px solid var(--surface-300);
-    font-size: 0.8rem;
-    font-weight: 700;
-    letter-spacing: 0.5px;
-    color: var(--text-color);
+    padding: 3px 10px;
+    border-radius: var(--radius-pill);
+    background: var(--surface-100);
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--text-color-secondary);
 
-    &.badge-Suspicious { border-color: var(--warning-color); color: var(--warning-color); }
-    &.badge-Drift { border-color: var(--warning-color); color: var(--warning-color); }
-    &.badge-Confirmed { border-color: var(--danger-color); color: var(--danger-color); }
-    &.badge-Pending { border-color: var(--secondary-color); color: var(--secondary-color); }
-    &.badge-Applied { border-color: var(--success-color); color: var(--success-color); }
-    &.badge-Reverted { border-color: var(--surface-400); color: var(--surface-400); }
-    &.badge-Ignored { border-color: var(--surface-400); color: var(--surface-400); }
-    &.badge-Resolved { border-color: var(--surface-400); color: var(--surface-400); }
+    &.badge-Suspicious,
+    &.badge-Drift { background: color-mix(in oklab, var(--warning-color) 16%, transparent); color: var(--warning-color); }
+    &.badge-Confirmed { background: color-mix(in oklab, var(--danger-color) 16%, transparent); color: var(--danger-color); }
+    &.badge-Pending { background: var(--secondary-container); color: var(--on-secondary-container); }
+    &.badge-Applied { background: color-mix(in oklab, var(--success-color) 16%, transparent); color: var(--success-color); }
   }
 
   .note {
-    font-size: 0.85rem;
-    color: var(--surface-400);
+    font-size: 0.84rem;
+    color: var(--text-color-secondary);
   }
 
   .actions {
@@ -432,31 +433,55 @@ onMounted(load)
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
-  color: var(--surface-400);
+  color: var(--text-color-secondary);
   font-size: 0.82rem;
 }
 
-.archive-section { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--surface-200); }
+.archive-section { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--card-border-color); }
 .archive-toggle {
-  width: 100%; min-height: 38px; padding: 7px 9px;
-  border: 1px solid var(--surface-300); background: transparent; color: var(--text-color);
-  font: inherit; font-weight: 700; display: flex; align-items: center; gap: 7px; cursor: pointer;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-md);
+  background: var(--surface-100);
+  color: var(--text-color);
+  font: inherit;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+
+  &:hover { background: var(--control-bg-hover); }
 }
 .archive-toggle svg { transition: transform 160ms ease; }
 .archive-toggle svg.open { transform: rotate(180deg); }
-.archive-list { display: grid; margin-top: 8px; border: 1px solid var(--surface-200); }
+.archive-list {
+  display: grid;
+  margin-top: 10px;
+  border: 1px solid var(--card-border-color);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
 .archive-row {
-  min-width: 0; padding: 9px 10px; border-bottom: 1px solid var(--surface-200);
-  display: grid; grid-template-columns: auto auto auto minmax(150px, 1fr) auto;
-  align-items: center; gap: 8px; color: var(--text-color-secondary); font-size: .78rem;
+  min-width: 0;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--card-border-color);
+  display: grid;
+  grid-template-columns: auto auto auto minmax(150px, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-color-secondary);
+  font-size: 0.82rem;
 }
 .archive-row:last-child { border-bottom: 0; }
 .archive-row small { grid-column: 1 / -1; overflow-wrap: anywhere; }
-.archive-row .badge { padding: 2px 7px; border: 1px solid var(--surface-300); font-weight: 700; color: var(--surface-400); }
-.archive-row .badge-Applied { border-color: var(--success-color); color: var(--success-color); }
+.archive-row .badge { padding: 2px 8px; border-radius: var(--radius-pill); background: var(--surface-100); font-weight: 600; color: var(--text-color-secondary); }
+.archive-row .badge-Applied { background: color-mix(in oklab, var(--success-color) 16%, transparent); color: var(--success-color); }
 .archive-row button { justify-self: end; }
-.archive-expand-enter-active, .archive-expand-leave-active { transition: opacity 150ms ease, transform 180ms ease; transform-origin: top; }
-.archive-expand-enter-from, .archive-expand-leave-to { opacity: 0; transform: scaleY(.94) translateY(-4px); }
+.archive-expand-enter-active, .archive-expand-leave-active { transition: opacity 150ms ease, transform 180ms var(--motion-decel); transform-origin: top; }
+.archive-expand-enter-from, .archive-expand-leave-to { opacity: 0; transform: scaleY(0.95) translateY(-4px); }
 
 .time-change {
   display: grid;
@@ -468,26 +493,29 @@ onMounted(load)
 .time-point {
   min-width: 0;
   padding: 12px 14px;
-  border: 2px solid var(--surface-200);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--card-border-color);
   background: var(--surface-100);
   display: grid;
   gap: 5px;
 
   span {
-    color: var(--surface-400);
-    font-size: 0.78rem;
-    font-weight: 700;
+    color: var(--text-color-secondary);
+    font-size: 0.76rem;
+    font-weight: 600;
   }
 
   b {
     color: var(--text-color);
-    font-size: 0.92rem;
+    font-family: var(--ui-font-mono);
+    font-size: 0.88rem;
     line-height: 1.45;
     overflow-wrap: anywhere;
   }
 
   &.after {
-    border-color: color-mix(in srgb, var(--primary-color) 55%, var(--surface-200));
+    border-color: color-mix(in oklab, var(--primary-color) 45%, var(--card-border-color));
+    background: color-mix(in oklab, var(--primary-container) 35%, var(--surface-100));
   }
 }
 
@@ -499,32 +527,34 @@ onMounted(load)
 .empty {
   text-align: center;
   padding: 32px;
-  color: var(--surface-400);
-  font-style: italic;
+  color: var(--text-color-secondary);
 }
 
 .empty-action {
   width: 100%;
-  border: 2px dashed var(--surface-300);
+  border-radius: var(--radius-md);
+  border: 1.5px dashed var(--control-border);
   background: var(--surface-100);
   cursor: pointer;
   display: grid;
   justify-items: center;
   gap: 6px;
   color: var(--success-color);
+  transition: border-color var(--motion-fast) var(--motion-standard), background-color var(--motion-fast) var(--motion-standard);
 
-  span { color: var(--text-color-secondary); font-style: normal; }
-  &:hover { border-color: var(--primary-color); }
+  span { color: var(--text-color-secondary); }
+  &:hover { border-color: var(--primary-color); background: var(--surface-card); }
 }
 
 .manual-correction-link {
-  min-height: 38px;
-  margin-top: 4px;
-  padding: 7px 10px;
-  border: 2px solid var(--primary-color);
-  background: transparent;
-  color: var(--text-color);
-  font-weight: 600;
+  min-height: 36px;
+  margin-top: 6px;
+  padding: 7px 14px;
+  border-radius: var(--radius-button);
+  border: 1px solid color-mix(in oklab, var(--primary-color) 42%, var(--control-border));
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  font-weight: 500;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -533,13 +563,13 @@ onMounted(load)
 
 .preview-text {
   margin-bottom: 20px;
-  color: var(--text-color);
+  color: var(--text-color-secondary);
   line-height: 1.6;
 }
 
 .dialog-actions {
   display: flex;
-  gap: 12px;
+  gap: 10px;
   justify-content: flex-end;
 }
 

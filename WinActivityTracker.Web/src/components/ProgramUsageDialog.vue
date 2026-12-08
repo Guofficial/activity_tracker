@@ -11,7 +11,7 @@
           <ArrowLeft :size="16" />{{ t('usage.backToProgram') }}
         </button>
         <label v-if="!titleMode && programs.length > 1" class="usage-field">{{ t('usage.program') }}
-          <select v-model="name"><option v-for="app in programs" :key="app.processName" :value="app.processName">{{ app.displayName || app.processName }}</option></select>
+          <select v-model="name" class="memphis-select"><option v-for="app in programs" :key="app.processName" :value="app.processName">{{ app.displayName || app.processName }}</option></select>
         </label>
         <section v-if="titleMode" class="usage-title-filter">
           <h3>{{ t('usage.titleFilter') }}</h3>
@@ -192,29 +192,118 @@ watch([name, () => props.visible], async ([program, open], _, cleanup) => {
 onBeforeUnmount(() => { revision++; controller?.abort(); clearTimeout(reloadTimer) })
 </script>
 <style scoped>
-.usage-dialog-backdrop { position:fixed; inset:0; z-index:2200; background:#0006; display:grid; place-items:center; padding:20px; }
-.usage-dialog { width:min(620px,100%); max-height:calc(100dvh - 40px); overflow:auto; border:3px solid var(--text-color); background:var(--surface-card); color:var(--text-color); box-shadow:7px 7px 0 var(--primary-color); padding:24px; }
-header { display:grid; grid-template-columns:80px minmax(0,1fr) 36px; align-items:center; gap:16px; margin-bottom:18px; }
-h2 { font-size:1.5rem; overflow-wrap:anywhere; margin:4px 0; } h3 { margin-bottom:12px; font-size:1rem; }
-.usage-app-icon { width:80px; height:80px; display:grid; place-items:center; background:var(--surface-100); border:2px solid var(--border-color); font-size:2.5rem; font-weight:700; }
-.usage-app-icon img { width:64px; height:64px; object-fit:contain; }
-.usage-exe, small, .usage-help { color:var(--text-color-secondary); font-size:.8rem; overflow-wrap:anywhere; line-height:1.6; }
-.usage-help { margin:12px 0; }
+.usage-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2200;
+  background: var(--backdrop-scrim);
+  backdrop-filter: blur(4px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+.usage-dialog {
+  width: min(620px, 100%);
+  max-height: calc(100dvh - 40px);
+  overflow: auto;
+  border: var(--flyout-border);
+  border-radius: var(--radius-dialog);
+  background: var(--flyout-bg);
+  backdrop-filter: var(--flyout-blur);
+  color: var(--text-color);
+  box-shadow: var(--flyout-shadow);
+  padding: 24px;
+}
+header {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) 36px;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+h2 { font-family: var(--ui-font-display); font-size: 1.38rem; font-weight: 600; overflow-wrap: anywhere; margin: 2px 0; }
+h3 { margin-bottom: 12px; font-size: 0.96rem; font-weight: 600; }
+.usage-app-icon {
+  width: 72px;
+  height: 72px;
+  border-radius: var(--radius-md);
+  display: grid;
+  place-items: center;
+  background: var(--surface-100);
+  border: 1px solid var(--card-border-color);
+  font-size: 2rem;
+  font-weight: 700;
+  color: var(--primary-color);
+}
+.usage-app-icon img { width: 52px; height: 52px; object-fit: contain; }
+.usage-exe, small, .usage-help { color: var(--text-color-secondary); font-size: 0.8rem; overflow-wrap: anywhere; line-height: 1.55; }
+.usage-help { margin: 12px 0; }
 .usage-back { margin-bottom: 16px; }
 .usage-title-filter { display: grid; gap: 10px; margin: 16px 0; }
-.usage-matched-tags { font-size: .8rem; line-height: 1.5; }
+.usage-matched-tags { font-size: 0.8rem; line-height: 1.5; }
 .usage-matching-titles { margin-top: 16px; }
-.usage-matching-titles ul { list-style: none; padding: 0; max-height: 220px; overflow-y: auto; }
-.usage-matching-titles li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--surface-200); font-size: .85rem; }
+.usage-matching-titles ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid var(--card-border-color);
+  border-radius: var(--radius-md);
+}
+.usage-matching-titles li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--card-border-color);
+  font-size: 0.85rem;
+}
+.usage-matching-titles li:last-child { border-bottom: 0; }
 .usage-matching-titles li span { overflow-wrap: anywhere; }
-.usage-totals { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:20px 0; }
-.usage-totals article { border-top:4px solid var(--primary-color); padding:14px; background:var(--surface-100); display:grid; gap:8px; }
-.usage-totals article + article { border-color:var(--secondary-color); }
-strong { font-size:1.7rem; font-variant-numeric:tabular-nums; }
-.usage-field { display:grid; gap:6px; font-size:.85rem; }
-input, select { width:100%; min-width:0; padding:8px; border:2px solid var(--surface-300); background:var(--surface-card); color:var(--text-color); font:inherit; }
-.usage-range-fields { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px; }
-.usage-custom-total { display:flex; justify-content:space-between; align-items:center; margin-top:18px; padding:14px 0; border-block:2px solid var(--surface-200); }
-.usage-invalid { color:var(--danger-color); }
-@media(max-width:520px) { .usage-dialog { padding:16px; } header { grid-template-columns:64px minmax(0,1fr) 36px; gap:10px; } .usage-app-icon { width:64px;height:64px; } .usage-app-icon img { width:52px;height:52px; } .usage-totals,.usage-range-fields { grid-template-columns:1fr; } }
+.usage-totals { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 18px 0; }
+.usage-totals article {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--card-border-color);
+  padding: 14px 16px;
+  background: var(--surface-100);
+  display: grid;
+  gap: 6px;
+}
+.usage-totals article span { font-size: 0.8rem; font-weight: 500; color: var(--text-color-secondary); }
+.usage-totals article strong { color: var(--primary-color); }
+.usage-totals article + article strong { color: var(--secondary-color); }
+strong { font-family: var(--ui-font-display); font-size: 1.65rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.usage-field { display: grid; gap: 6px; font-size: 0.85rem; font-weight: 500; }
+input, select {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 11px;
+  border: 1px solid var(--control-border);
+  border-bottom-color: var(--control-border-bottom);
+  border-radius: var(--radius-control);
+  background: var(--settings-input-bg);
+  color: var(--text-color);
+  font: inherit;
+}
+input:focus, select:focus { outline: none; border-color: var(--primary-color); }
+.usage-range-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+.usage-custom-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 16px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+.usage-invalid { color: var(--danger-color); font-size: 0.84rem; margin-top: 8px; }
+@media(max-width: 520px) {
+  .usage-dialog { padding: 16px; }
+  header { grid-template-columns: 58px minmax(0, 1fr) 36px; gap: 10px; }
+  .usage-app-icon { width: 58px; height: 58px; }
+  .usage-app-icon img { width: 42px; height: 42px; }
+  .usage-totals, .usage-range-fields { grid-template-columns: 1fr; }
+}
 </style>

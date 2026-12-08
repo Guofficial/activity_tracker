@@ -17,11 +17,13 @@
           {{ p.label }}
         </button>
       </div>
-      <div class="date-wheels" :class="{ dimmed: !isToday }">
-        <TimeWheel v-model="wheelYear" :items="yearOptions" wide :label="t('common.year')" @carry="(d) => carryDate('year', d)" />
-        <TimeWheel v-model="wheelMonth" :items="monthOptions" :label="t('common.month')" @carry="(d) => carryDate('month', d)" />
-        <TimeWheel v-model="wheelDay" :items="dayOptions" :label="t('common.day')" @carry="(d) => carryDate('day', d)" />
-      </div>
+      <DatePickerPopover
+        :model-value="pickDate"
+        :min-date="earliestDate"
+        :max-date="calendarNow"
+        :dimmed="!isToday"
+        @select="selectDate"
+      />
     </div>
 
     <!-- Error -->
@@ -29,6 +31,39 @@
       {{ error }}
       <button class="close-btn" @click="error = ''" :aria-label="t('common.close')"><X :size="16" /></button>
     </div>
+
+    <!-- KPI summary strip -->
+    <section class="kpi-strip mb-3" aria-label="Overview metrics">
+      <article class="kpi-tile">
+        <div class="kpi-icon"><Clock :size="20" aria-hidden="true" /></div>
+        <div class="kpi-body">
+          <span class="kpi-label">{{ t('dashboard.kpi.totalFocus') }}</span>
+          <strong class="kpi-value">{{ loading ? '…' : totalFocusFmt }}</strong>
+        </div>
+      </article>
+      <article class="kpi-tile">
+        <div class="kpi-icon secondary"><Monitor :size="20" aria-hidden="true" /></div>
+        <div class="kpi-body">
+          <span class="kpi-label">{{ t('dashboard.kpi.topApp') }}</span>
+          <strong class="kpi-value" :title="topAppName">{{ loading ? '…' : topAppName }}</strong>
+          <span v-if="topAppDurationFmt" class="kpi-sub">{{ topAppDurationFmt }}</span>
+        </div>
+      </article>
+      <article class="kpi-tile">
+        <div class="kpi-icon accent"><Layers :size="20" aria-hidden="true" /></div>
+        <div class="kpi-body">
+          <span class="kpi-label">{{ t('dashboard.kpi.activeApps') }}</span>
+          <strong class="kpi-value">{{ loading ? '…' : activeAppCount }}</strong>
+        </div>
+      </article>
+      <article class="kpi-tile">
+        <div class="kpi-icon success"><Music :size="20" aria-hidden="true" /></div>
+        <div class="kpi-body">
+          <span class="kpi-label">{{ t('dashboard.kpi.mediaTotal') }}</span>
+          <strong class="kpi-value">{{ loading ? '…' : totalListenFmt }}</strong>
+        </div>
+      </article>
+    </section>
 
     <!-- Charts row -->
     <div class="charts-row mb-3">
@@ -93,7 +128,7 @@
     </div>
 
     <div class="overview-row mb-3">
-      <!-- Focus drill-down keeps the existing media ring and water level. -->
+      <!-- Focus drill-down keeps the existing media ring and usage ring. -->
       <MemphisCard class="overview-card" :class="{ 'context-hover-locked': contextMenuVisible && contextSource === 'pie' }">
         <div class="overview-heading">
           <h3 class="card-title">{{ overviewPieHeading }}</h3>
@@ -106,15 +141,37 @@
           <div ref="pieChartRef" class="pie-chart-container"></div>
           <LoaderCircle v-if="overviewTitleLoading" :size="24" class="overview-title-loading spin" />
           <div v-else-if="selectedOverviewProcess && !overviewTitleDurations.length" class="tag-pie-empty">{{ t('dashboard.pie.noTitles') }}</div>
-          <div class="water-ball" :style="{ '--fill': usagePercent }">
-            <div class="water-body">
-              <svg class="wave-band" viewBox="0 0 480 32" preserveAspectRatio="none">
-                <path :d="waterWavePath" fill="currentColor"/>
-              </svg>
+          <div class="usage-ring" :class="{ 'is-warning': usagePercent >= 100 }">
+            <svg class="usage-ring-svg" viewBox="0 0 96 96" aria-hidden="true">
+              <circle class="usage-ring-track" cx="48" cy="48" r="43" />
+              <circle
+                class="usage-ring-progress"
+                cx="48"
+                cy="48"
+                r="43"
+                :stroke-dasharray="USAGE_RING_CIRCUMFERENCE"
+                :stroke-dashoffset="usageRingOffset"
+                :style="{ opacity: usagePercent > 0 ? 1 : 0 }"
+              />
+            </svg>
+            <div class="usage-ring-content">
+              <strong class="usage-ring-value">{{ usageFmt }}</strong>
+              <span class="usage-ring-pct">{{ usagePercent }}%</span>
             </div>
-            <span class="water-text">{{ usageFmt }}</span>
           </div>
           <div v-if="usagePercent >= 100" class="usage-warning">{{ t('dashboard.usageWarning') }}</div>
+        </div>
+        <div v-if="!loading && overviewLegend.length" class="overview-legend">
+          <span
+            v-for="item in overviewLegend"
+            :key="item.key"
+            class="overview-legend-item"
+            :title="`${item.name} · ${item.duration}`"
+          >
+            <span class="overview-legend-dot" :style="{ background: item.color }"></span>
+            <span class="overview-legend-name">{{ item.name }}</span>
+            <span class="overview-legend-val">{{ item.duration }}</span>
+          </span>
         </div>
       </MemphisCard>
 
@@ -182,26 +239,27 @@ import { activityDayLabel, activityBounds, summaryQuery } from '../utils/activit
 import ProgramUsageDialog from '../components/ProgramUsageDialog.vue'
 import { ref, inject, onMounted, onUnmounted, computed, nextTick, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { fmtShortDur, parseUtcTs, toLocalDateString, toLocalDatetimeString } from '../utils/time.js'
+import { fmtShortDur, parseUtcTs, toLocalDatetimeString } from '../utils/time.js'
 import { mergeByProcessName } from '../utils/process.js'
 import { useI18n } from '../i18n/index.js'
 import { useTheme } from '../composables/useTheme.js'
 import { useDashboardPeriod } from '../composables/useDashboardPeriod.js'
 import { echarts } from '../utils/echartsInit.js'
+import { harmonizeChartColor } from '../utils/chart.js'
 import { buildDisplayMedia, buildMediaRing } from '../utils/dashboardMedia.js'
 import { escapeHtml } from '../utils/html.js'
 import { configWriteHeaders, ensureConfigWriteSucceeded } from '../utils/configVersion.js'
 import MemphisCard from '../components/MemphisCard.vue'
-import TimeWheel from '../components/TimeWheel.vue'
+import DatePickerPopover from '../components/DatePickerPopover.vue'
 import ProcessActionDrawer from '../components/ProcessActionDrawer.vue'
 import { chartTooltip, useChartTooltipAvoidance } from '../utils/chartTooltip.js'
 import ProcessContextMenu from '../components/ProcessContextMenu.vue'
 import MediaJumpMenu from '../components/MediaJumpMenu.vue'
-import { ArrowLeft, LoaderCircle, Play, Pause, X } from '@lucide/vue'
+import { ArrowLeft, Clock, Layers, LoaderCircle, Monitor, Music, Play, Pause, X } from '@lucide/vue'
 
 const apiBase = inject('apiBase')
 const { t } = useI18n()
-const { isDark, applyAutoColor } = useTheme()
+const { isDark, uiStyle, activeThemeId, overrides } = useTheme()
 const { effectiveDayStart } = useActivityDay()
 const todayLabel = () => activityDayLabel(new Date(), effectiveDayStart.value)
 function summaryUrl(from, to = from) {
@@ -220,6 +278,7 @@ const ICON_CACHE_LIMIT = 500
 
 const periods = [
   { key: 'today', label: t('dashboard.periods.today') },
+  { key: 'last24h', label: t('dashboard.periods.last24h') },
   { key: 'week', label: t('dashboard.periods.week') },
   { key: 'month', label: t('dashboard.periods.month') },
   { key: 'halfYear', label: t('dashboard.periods.halfYear') },
@@ -231,15 +290,15 @@ function dashboardIconAtTime() {
 }
 
 const {
-  period, isToday, pickDate, earliestDate,
+  period, isToday, pickDate, earliestDate, calendarNow,
   wheelYear, wheelMonth, wheelDay,
-  yearOptions, monthOptions, dayOptions,
-  carryDate, resetDateToToday, refreshCalendar, periodButtonsRef,
+  selectDate, resetDateToToday, refreshCalendar, periodButtonsRef,
   frameStyle, frameReady, updateFrame, periodRange, periodBounds,
 } = useDashboardPeriod({ onDateChange: onPickDate })
 const mergeSameProcess = ref(true)
 const summary = ref([])
 const tagDurations = ref([])
+const overviewLegend = ref([])
 const piePageOffset = ref(0)
 const selectedOverviewProcess = ref(null)
 const overviewTitleDurations = ref([])
@@ -282,6 +341,15 @@ const tagPieHeading = computed(() => {
 const overviewPieHeading = computed(() => selectedOverviewProcess.value
   ? selectedOverviewProcess.value.displayName || selectedOverviewProcess.value.processName
   : t('dashboard.card.overviewPie'))
+
+const totalFocusFmt = computed(() => {
+  const seconds = (summary.value || []).reduce((acc, item) => acc + Number(item.totalSeconds || 0), 0)
+  return seconds > 0 ? fmtShortDur(Math.round(seconds)) : '0m'
+})
+const topAppEntry = computed(() => (summary.value && summary.value.length ? summary.value[0] : null))
+const topAppName = computed(() => topAppEntry.value ? (topAppEntry.value.displayName || topAppEntry.value.processName) : '—')
+const topAppDurationFmt = computed(() => topAppEntry.value ? fmtShortDur(Math.round(topAppEntry.value.totalSeconds || 0)) : '')
+const activeAppCount = computed(() => (summary.value || []).length)
 
 useChartTooltipAvoidance(() => contextMenuVisible.value || mediaMenuVisible.value)
 
@@ -462,6 +530,7 @@ function setPeriod(p) {
 }
 
 function onPickDate() {
+  if (period.value === 'last24h') period.value = 'today'
   piePageOffset.value = 0
   selectedOverviewProcess.value = null
   overviewTitleDurations.value = []
@@ -572,11 +641,11 @@ function schedulePolling() {
   stopPolling()
   if (document.hidden || abortController.signal.aborted) return
   const generation = pollingGeneration
-  if (period.value === 'today' && pickDate.value === todayLabel()) {
+  if ((period.value === 'today' && pickDate.value === todayLabel()) || period.value === 'last24h') {
     timer = setTimeout(async () => {
       // Keep a live dashboard following the calendar across midnight. A date
       // selected explicitly with the wheels has no timer and is never reset.
-      if (refreshCalendar()) return
+      if (period.value === 'today' && refreshCalendar()) return
       await loadSummary()
       if (generation === pollingGeneration) schedulePolling()
     }, 2000)
@@ -619,47 +688,20 @@ const usageTotalSec = computed(() => {
 })
 
 const usageTargetSec = computed(() => {
+  if (period.value === 'today' || period.value === 'last24h') return 86400 * 0.7
   const [from, to] = periodRange()
   const dayCount = Math.max(1, Math.round((new Date(`${to}T00:00:00`) - new Date(`${from}T00:00:00`)) / 86400000) + 1)
-  return 86400 * (period.value === 'today' ? 0.7 : 0.5 * dayCount)
+  return 86400 * 0.5 * dayCount
 })
 
 const usagePercent = computed(() => {
   return Math.min(100, Math.round(usageTotalSec.value / usageTargetSec.value * 100))
 })
 
-const waterWavePath = computed(() => {
-  const seedText = `${period.value}:${pickDate.value}`
-  let seed = [...seedText].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) >>> 0, 2166136261)
-  const random = () => {
-    seed = (1664525 * seed + 1013904223) >>> 0
-    return seed / 4294967296
-  }
-  const step = 40
-  const baseline = 13
-  const amplitude = 2.2
-  const points = Array.from({ length: 13 }, (_, index) => ({
-    x: index * step,
-    y: baseline + (random() * 2 - 1) * amplitude,
-  }))
-  // Periodic endpoints keep the drifting line seamless; Catmull–Rom control
-  // points are converted to cubic Béziers for a smooth, hand-bent boundary.
-  points[12].y = points[0].y
-  points[11].y = points[1].y
-  let path = `M${points[0].x},${points[0].y.toFixed(1)}`
-  for (let index = 0; index < 12; index++) {
-    const p0 = index === 0 ? { x: -step, y: points[11].y } : points[index - 1]
-    const p1 = points[index]
-    const p2 = points[index + 1]
-    const p3 = index === 11 ? { x: 520, y: points[1].y } : points[index + 2]
-    const c1x = p1.x + (p2.x - p0.x) / 6
-    const c1y = p1.y + (p2.y - p0.y) / 6
-    const c2x = p2.x - (p3.x - p1.x) / 6
-    const c2y = p2.y - (p3.y - p1.y) / 6
-    path += ` C${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${p2.x},${p2.y.toFixed(1)}`
-  }
-  return `${path} L480,32 L0,32 Z`
-})
+const USAGE_RING_CIRCUMFERENCE = 2 * Math.PI * 43
+const usageRingOffset = computed(() =>
+  USAGE_RING_CIRCUMFERENCE * (1 - Math.max(0, Math.min(100, usagePercent.value)) / 100)
+)
 
 const usageFmt = computed(() => {
   const s = usageTotalSec.value
@@ -708,9 +750,10 @@ onMounted(async () => {
   if (!abortController.signal.aborted) updateFrame()
 })
 
-// Watch for theme changes and re-render charts
-watch(isDark, () => {
-  console.log('Theme changed, re-rendering charts')
+// Watch for theme or design-system changes and re-render charts
+watch([isDark, activeThemeId, uiStyle, overrides], async () => {
+  await nextTick()
+  updateFrame()
   if (focusChart && summary.value && summary.value.length > 0) {
     renderCharts(summary.value)
   }
@@ -718,7 +761,7 @@ watch(isDark, () => {
     renderPieChart(summary.value)
   }
   if (tagPieChart) renderTagPieChart(tagDurations.value)
-})
+}, { flush: 'post' })
 
 onUnmounted(() => {
   stopPolling()
@@ -746,7 +789,29 @@ onUnmounted(() => {
     tagPieChart.dispose()
     tagPieChart = null
   }
+  chartResizeObserver?.disconnect()
+  chartResizeObserver = null
 })
+
+// Sync chart backing canvas whenever container dimensions change (including grid breakpoints)
+let chartResizeObserver = null
+function observeChartContainer(el) {
+  if (!el || typeof ResizeObserver === 'undefined') return
+  if (!chartResizeObserver) {
+    chartResizeObserver = new ResizeObserver(() => {
+      if (focusChart && focusChartRef.value && focusChart.getWidth() !== focusChartRef.value.clientWidth) {
+        focusChart.resize()
+      }
+      if (pieChart && pieChartRef.value && pieChart.getWidth() !== pieChartRef.value.clientWidth) {
+        pieChart.resize()
+      }
+      if (tagPieChart && tagPieChartRef.value && tagPieChart.getWidth() !== tagPieChartRef.value.clientWidth) {
+        tagPieChart.resize()
+      }
+    })
+  }
+  chartResizeObserver.observe(el)
+}
 
 // Debounced resize handler
 let resizeTimer = null
@@ -912,12 +977,15 @@ async function refreshLongRangeTail() {
 async function fetchSummary(myLoadId, signal) {
   try {
     const [from, to] = periodRange()
-    const url = summaryUrl(from,to)
+    const isRolling24h = period.value === 'last24h'
+    const url = isRolling24h
+      ? `${apiBase}/api/summary/range?${summaryQuery(...periodBounds())}`
+      : summaryUrl(from, to)
     const r = await fetch(url, { signal })
     if (!r.ok) throw new Error(`API ${r.status}`)
     const res = await r.json()
     if (myLoadId !== loadId) return  // stale, newer call in flight
-    if (period.value !== 'today' && to === todayLabel() && !Array.isArray(res)) {
+    if (!isRolling24h && period.value !== 'today' && to === todayLabel() && !Array.isArray(res)) {
       const tailResponse = await fetch(summaryUrl(to), { signal })
       if (tailResponse.ok) {
         const tail = await tailResponse.json()
@@ -939,13 +1007,20 @@ async function fetchSummary(myLoadId, signal) {
 async function fetchMedia(myLoadId, signal) {
   try {
     const [fromDate, toDate] = periodRange()
-    const limits = { today: 2000, week: 500, month: 2000, halfYear: 5000, year: 5000 }
+    const isRolling24h = period.value === 'last24h'
+    const limits = { today: 2000, last24h: 2000, week: 500, month: 2000, halfYear: 5000, year: 5000 }
     const limit = limits[period.value] || 50
     listenTotalLoading.value = true
-    const needsTailBase = period.value !== 'today' && toDate === todayLabel()
+    const mediaRangeQuery = isRolling24h
+      ? (() => {
+          const [start, end] = periodBounds()
+          return new URLSearchParams({ fromAt: start.toISOString(), toAt: end.toISOString() }).toString()
+        })()
+      : mediaQuery(fromDate, toDate)
+    const needsTailBase = !isRolling24h && period.value !== 'today' && toDate === todayLabel()
     const [historyResponse, totalResponse, tailTotalResponse] = await Promise.all([
-      fetch(`${apiBase}/api/media/history?limit=${limit}&${mediaQuery(fromDate,toDate)}`, { signal }),
-      fetch(`${apiBase}/api/media/listen-total?${mediaQuery(fromDate,toDate)}`, { signal }),
+      fetch(`${apiBase}/api/media/history?limit=${limit}&${mediaRangeQuery}`, { signal }),
+      fetch(`${apiBase}/api/media/listen-total?${mediaRangeQuery}`, { signal }),
       needsTailBase
         ? fetch(`${apiBase}/api/media/listen-total?${mediaQuery(toDate,toDate)}`, { signal })
         : Promise.resolve(null),
@@ -1021,12 +1096,8 @@ async function renderCharts(data) {
   // Fetch icons and colors for all processes (cached by process+atTime)
   const iconDataList = await Promise.all(labels.map(processName => getProcessIcon(processName, atTime)))
   if (renderId !== focusRenderId || !focusChartRef.value) return
-  if (period.value === 'today' && pickDate.value === todayLabel()) {
-    await applyAutoColor(iconDataList.map(item => item.hasExtractedPalette ? item : {}))
-  }
-  if (renderId !== focusRenderId || !focusChartRef.value) return
   const icons = iconDataList.map(d => d.icon)
-  const colors = iconDataList.map(d => d.colorPrimary)
+  const colors = iconDataList.map(d => harmonizeChartColor(d.colorPrimary, isDark.value))
   const chartWidth = focusChartRef.value.clientWidth || window.innerWidth
   const plotWidth = Math.max(180, chartWidth - 80)
   const slotWidth = plotWidth / Math.max(1, top.length)
@@ -1036,14 +1107,18 @@ async function renderCharts(data) {
   // Resolve CSS variables for ECharts (Canvas doesn't support CSS custom properties)
   const cs = getComputedStyle(document.documentElement)
   const textColor = cs.getPropertyValue('--text-color').trim()
+  const textSecondary = cs.getPropertyValue('--text-color-secondary').trim() || textColor
   const borderColor = cs.getPropertyValue('--border-color').trim()
   const surface200 = cs.getPropertyValue('--surface-200').trim()
   const surfaceCard = cs.getPropertyValue('--surface-card').trim()
-  const primaryColor = cs.getPropertyValue('--primary-color').trim()
+  const fontSans = cs.getPropertyValue('--ui-font-sans').trim() || 'sans-serif'
+  const isMd3 = uiStyle.value === 'md3'
+  const barRadius = isMd3 ? [10, 10, 0, 0] : [4, 4, 0, 0]
 
   // Focus duration chart
   if (!focusChart) {
-    focusChart = echarts.init(focusChartRef.value)
+    focusChart = echarts.init(focusChartRef.value, null, { devicePixelRatio: Math.max(window.devicePixelRatio || 1, 2) })
+    observeChartContainer(focusChartRef.value)
     const openColumnMenu = event => {
       const meta = focusChart?._columnActions
       if (!meta?.labels?.length) return
@@ -1091,32 +1166,35 @@ async function renderCharts(data) {
           return acc
         }, {})
       },
-      axisLine: { lineStyle: { color: borderColor, width: 2 } },
+      axisLine: { lineStyle: { color: borderColor, width: 1 } },
+      axisTick: { show: false },
     },
     yAxis: {
       type: 'value',
       name: t('dashboard.chart.durationAxis'),
-      nameTextStyle: { color: textColor, fontWeight: 600 },
-      axisLabel: { color: textColor },
-      axisLine: { lineStyle: { color: borderColor, width: 2 } },
+      nameTextStyle: { color: textSecondary, fontWeight: 500, fontFamily: fontSans, fontSize: 12 },
+      axisLabel: { color: textSecondary, fontFamily: fontSans, fontSize: 12 },
+      axisLine: { show: false },
+      axisTick: { show: false },
       splitLine: { lineStyle: { type: 'dashed', color: surface200 } },
     },
     series: [
       {
         type: 'bar',
+        barMaxWidth: isMd3 ? 34 : 30,
         data: focusData.map((val, idx) => ({
           value: val,
           itemStyle: {
             color: colors[idx],
-            borderColor: borderColor,
-            borderWidth: 2,
+            borderWidth: 0,
+            borderRadius: barRadius,
           },
         })),
         label: { show: false },
         emphasis: {
           itemStyle: {
-            shadowBlur: 10,
-            shadowColor: 'rgba(0,0,0,0.3)',
+            shadowBlur: 12,
+            shadowColor: 'rgba(0,0,0,0.16)',
           },
         },
       },
@@ -1124,16 +1202,16 @@ async function renderCharts(data) {
     tooltip: {
       ...chartTooltip(focusChartRef),
       trigger: 'axis',
-      axisPointer: { type: 'shadow' },
+      axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(128,128,128,0.08)' } },
       backgroundColor: surfaceCard,
-      borderColor: primaryColor,
-      borderWidth: 2,
-      textStyle: { color: textColor, fontWeight: 600, fontFamily: 'Ubuntu Mono' },
+      borderColor: borderColor,
+      borderWidth: 1,
+      textStyle: { color: textColor, fontWeight: 500, fontFamily: fontSans, fontSize: 13 },
       formatter: params => {
         const p = params[0]
         const totalSec = Math.round(p.value * 60)
         const displayName = escapeHtml(displayNames[p.dataIndex] || p.name)
-        return `<strong style="font-family:'Ubuntu Mono'">${displayName}</strong><br/>${fmtShortDur(totalSec)}`
+        return `<strong style="font-weight:600">${displayName}</strong><br/><span style="opacity:.82">${fmtShortDur(totalSec)}</span>`
       },
     },
   })
@@ -1145,10 +1223,12 @@ async function renderPieChart(data) {
 
   const cs = getComputedStyle(document.documentElement)
   const textColor = cs.getPropertyValue('--text-color').trim()
+  const borderColor = cs.getPropertyValue('--border-color').trim()
   const successColor = cs.getPropertyValue('--success-color').trim()
   const surfaceCard = cs.getPropertyValue('--surface-card').trim()
-  const primaryColor = cs.getPropertyValue('--primary-color').trim()
   const surface300 = cs.getPropertyValue('--surface-300').trim()
+  const fontSans = cs.getPropertyValue('--ui-font-sans').trim() || 'sans-serif'
+  const pieRadius = uiStyle.value === 'md3' ? 8 : 4
 
   const [fromDate, toDate] = periodRange()
   const atTime = dashboardIconAtTime()
@@ -1157,11 +1237,12 @@ async function renderPieChart(data) {
     const icon = await getProcessIcon(selectedOverviewProcess.value.processName, atTime)
     if (renderId !== pieRenderId || !pieChartRef.value) return
     const palette = [icon.colorPrimary, icon.colorSecondary, icon.colorAccent]
+      .map(c => harmonizeChartColor(c, isDark.value))
     focusData = overviewTitleDurations.value.map((item, index) => ({
       id: `${selectedOverviewProcess.value.processName}:${item.title}`,
       value: Number(item.totalSeconds),
       name: item.title,
-      itemStyle: { color: palette[index % palette.length], borderColor: textColor, borderWidth: 2 },
+      itemStyle: { color: palette[index % palette.length], borderColor: surfaceCard, borderWidth: 2, borderRadius: pieRadius },
       _processName: selectedOverviewProcess.value.processName,
       _displayName: selectedOverviewProcess.value.displayName,
       _title: item.title,
@@ -1180,7 +1261,7 @@ async function renderPieChart(data) {
       groupId: `other-${offset}`,
       value: item.totalSeconds,
       name: item.displayName || item.processName,
-      itemStyle: { color: icons[i].colorPrimary, borderColor: textColor, borderWidth: 2 },
+      itemStyle: { color: harmonizeChartColor(icons[i].colorPrimary, isDark.value), borderColor: surfaceCard, borderWidth: 2, borderRadius: pieRadius },
       _icon: icons[i].icon,
       _processName: item.processName,
       _type: 'focus',
@@ -1191,18 +1272,38 @@ async function renderPieChart(data) {
         groupId: `other-${offset + 5}`,
         value: otherSec,
         name: t('dashboard.pie.other'),
-        itemStyle: { color: surface300, borderColor: textColor, borderWidth: 2 },
+        itemStyle: { color: surface300, borderColor: surfaceCard, borderWidth: 2, borderRadius: pieRadius },
         _icon: null,
         _type: 'other',
       })
     }
   }
 
-  const ringData = !selectedOverviewProcess.value && period.value === 'today'
-    ? buildMediaRing(media.value, ...periodBounds(), successColor, period.value === 'today') : []
+  const mediaTrackColor = isDark.value ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.065)'
+  const mediaRingColor = harmonizeChartColor(successColor, isDark.value)
+  const showMediaRing = !selectedOverviewProcess.value && (period.value === 'today' || period.value === 'last24h')
+  const ringData = showMediaRing
+    ? buildMediaRing(media.value, ...periodBounds(), mediaRingColor, true, mediaTrackColor) : []
+
+  const nextLegend = focusData.map(item => ({
+    key: String(item.id || item.name),
+    name: item.name,
+    color: item.itemStyle?.color || surface300,
+    duration: fmtShortDur(Math.round(Number(item.value || 0))),
+  }))
+  if (ringData.length) {
+    nextLegend.push({
+      key: '__media__',
+      name: t('dashboard.kpi.mediaTotal'),
+      color: mediaRingColor,
+      duration: totalListenFmt.value,
+    })
+  }
+  overviewLegend.value = nextLegend
 
   if (!pieChart) {
-    pieChart = echarts.init(pieChartRef.value)
+    pieChart = echarts.init(pieChartRef.value, null, { devicePixelRatio: Math.max(window.devicePixelRatio || 1, 2) })
+    observeChartContainer(pieChartRef.value)
     pieChart._firstRender = true
     const selectOverviewItem = params => {
       if (params.data?._type === 'other') {
@@ -1245,15 +1346,15 @@ async function renderPieChart(data) {
       ...chartTooltip(pieChartRef),
       trigger: 'item',
       backgroundColor: surfaceCard,
-      borderColor: primaryColor,
-      borderWidth: 2,
-      textStyle: { color: textColor, fontFamily: 'Ubuntu Mono' },
+      borderColor: borderColor,
+      borderWidth: 1,
+      textStyle: { color: textColor, fontFamily: fontSans, fontSize: 13 },
       formatter: (params) => {
         if (!params.data || !params.data._type) return ''
         if (params.data._type === 'focus') {
           const d = params.data
           const iconHtml = d._icon
-            ? `<img src="${d._icon}" style="width:16px;height:16px;vertical-align:middle;margin-right:4px;image-rendering:crisp-edges" />`
+            ? `<img src="${d._icon}" style="width:16px;height:16px;vertical-align:middle;margin-right:4px" />`
             : `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${d.itemStyle.color};margin-right:4px;vertical-align:middle"></span>`
           return `<div style="font-weight:600;margin-bottom:2px">${iconHtml}${escapeHtml(d.name)}</div><div style="font-size:0.95em">${fmtShortDur(d.value)}</div>`
         }
@@ -1263,7 +1364,7 @@ async function renderPieChart(data) {
           return `${escapeHtml(t('dashboard.pie.other'))}<br/>${fmtShortDur(params.data.value)}`
         if (params.data._type === 'media') {
           const m = params.data._media
-          return `<div style="font-weight:600;margin-bottom:2px;color:${successColor}">${escapeHtml(m.title)}</div>
+          return `<div style="font-weight:600;margin-bottom:2px;color:${mediaRingColor}">${escapeHtml(m.title)}</div>
                   <div style="font-size:0.95em">${fmtShortDur(params.data.value)}</div>
                   <div style="margin-top:2px;color:var(--surface-400)">${escapeHtml(m.artist || m.appName || '')}</div>`
         }
@@ -1275,8 +1376,9 @@ async function renderPieChart(data) {
         id: 'focus',
         name: 'focus',
         type: 'pie',
+        showEmptyCircle: false,
         universalTransition: { enabled: true, divideShape: 'split' },
-        radius: ['28%', '52%'],
+        radius: ['36%', '64%'],
         center: ['50%', '50%'],
         data: focusData,
         label: { show: false },
@@ -1288,7 +1390,7 @@ async function renderPieChart(data) {
         id: 'media',
         name: 'media',
         type: 'pie',
-        radius: ['58%', '72%'],
+        radius: ['70%', '77%'],
         center: ['50%', '50%'],
         data: ringData,
         label: { show: false },
@@ -1311,17 +1413,20 @@ async function renderTagPieChart(items) {
   const surfaceCard = cs.getPropertyValue('--surface-card').trim()
   const borderColor = cs.getPropertyValue('--border-color').trim()
   const surface300 = cs.getPropertyValue('--surface-300').trim()
+  const fontSans = cs.getPropertyValue('--ui-font-sans').trim() || 'sans-serif'
+  const pieRadius = uiStyle.value === 'md3' ? 8 : 4
   let chartData
 
   if (selectedTagProcess.value) {
     const icon = await getProcessIcon(selectedTagProcess.value.processName, atTime)
     if (renderId !== tagPieRenderId || !tagPieChartRef.value) return
     const palette = [icon.colorPrimary, icon.colorSecondary, icon.colorAccent]
+      .map(c => harmonizeChartColor(c, isDark.value))
     chartData = tagTitleDurations.value.map((item, index) => ({
       id: `${selectedTagProcess.value.processName}:${item.title}`,
       name: item.title,
       value: Number(item.totalSeconds),
-      itemStyle: { color: palette[index % palette.length], borderColor, borderWidth: 2 },
+      itemStyle: { color: palette[index % palette.length], borderColor: surfaceCard, borderWidth: 2, borderRadius: pieRadius },
       _type: 'tagTitle',
       _processName: selectedTagProcess.value.processName,
       _displayName: selectedTagProcess.value.displayName,
@@ -1339,7 +1444,7 @@ async function renderTagPieChart(items) {
       groupId: `tag-${selectedTag.value.tag}-${tagPiePageOffset.value}`,
       name: item.displayName || item.processName,
       value: Number(item.totalSeconds),
-      itemStyle: { color: icons[index].colorPrimary, borderColor, borderWidth: 2 },
+      itemStyle: { color: harmonizeChartColor(icons[index].colorPrimary, isDark.value), borderColor: surfaceCard, borderWidth: 2, borderRadius: pieRadius },
       _type: 'tagProcess',
       _processName: item.processName,
     }))
@@ -1351,7 +1456,7 @@ async function renderTagPieChart(items) {
         groupId: `tag-${selectedTag.value.tag}-${tagPiePageOffset.value + 5}`,
         name: t('dashboard.pie.other'),
         value: otherSeconds,
-        itemStyle: { color: surface300, borderColor, borderWidth: 2 },
+        itemStyle: { color: surface300, borderColor: surfaceCard, borderWidth: 2, borderRadius: pieRadius },
         _type: 'tagOther',
       })
     }
@@ -1362,14 +1467,15 @@ async function renderTagPieChart(items) {
       id: item.tag,
       name: item.tag,
       value: Number(item.totalSeconds),
-      itemStyle: { color: icons[index].colorPrimary, borderColor, borderWidth: 2 },
+      itemStyle: { color: harmonizeChartColor(icons[index].colorPrimary, isDark.value), borderColor: surfaceCard, borderWidth: 2, borderRadius: pieRadius },
       _type: 'tag',
       _tagItem: item,
     }))
   }
 
   if (!tagPieChart) {
-    tagPieChart = echarts.init(tagPieChartRef.value)
+    tagPieChart = echarts.init(tagPieChartRef.value, null, { devicePixelRatio: Math.max(window.devicePixelRatio || 1, 2) })
+    observeChartContainer(tagPieChartRef.value)
     const selectTagItem = params => {
       const item = params.data
       if (!item || tagPieDrillLocked) return
@@ -1406,12 +1512,16 @@ async function renderTagPieChart(items) {
     animationEasing: 'cubicOut',
     animationEasingUpdate: 'cubicInOut',
     legend: {
+      show: chartData.length > 0,
       type: 'scroll',
       orient: 'vertical',
       right: 6,
       top: 'middle',
       height: '75%',
-      textStyle: { color: textColor, fontFamily: 'Ubuntu' },
+      icon: 'circle',
+      itemWidth: 10,
+      itemHeight: 10,
+      textStyle: { color: textColor, fontFamily: fontSans, fontSize: 12 },
       formatter: name => name.length > 16 ? `${name.slice(0, 15)}…` : name,
     },
     tooltip: {
@@ -1419,16 +1529,17 @@ async function renderTagPieChart(items) {
       trigger: 'item',
       backgroundColor: surfaceCard,
       borderColor,
-      borderWidth: 2,
-      textStyle: { color: textColor, fontFamily: 'Ubuntu Mono' },
+      borderWidth: 1,
+      textStyle: { color: textColor, fontFamily: fontSans, fontSize: 13 },
       formatter: params => `${escapeHtml(params.name)}<br/>${fmtShortDur(params.value)}`,
     },
     series: [{
       id: 'tags',
       name: t('dashboard.card.tagDurationPie'),
       type: 'pie',
+      showEmptyCircle: false,
       universalTransition: { enabled: true, divideShape: 'split' },
-      radius: '62%',
+      radius: ['34%', '66%'],
       center: ['36%', '50%'],
       data: chartData,
       label: { show: false },

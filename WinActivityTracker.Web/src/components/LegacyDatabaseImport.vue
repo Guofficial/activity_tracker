@@ -135,19 +135,55 @@ onBeforeUnmount(() => request?.abort())
 </script>
 
 <style scoped>
-.import-backdrop { position: fixed; inset: 0; z-index: 2200; display: grid; place-items: center; padding: 16px; background: #0006; }
-.import-dialog { width: min(820px, 100%); max-height: calc(100dvh - 32px); overflow: auto; background: var(--surface-card); border: 3px solid var(--text-color); box-shadow: 6px 6px 0 var(--primary-color); padding: 24px; }
+.import-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2200;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--backdrop-scrim);
+  backdrop-filter: blur(4px);
+}
+.import-dialog {
+  width: min(820px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  background: var(--flyout-bg);
+  backdrop-filter: var(--flyout-blur);
+  border: var(--flyout-border);
+  border-radius: var(--radius-dialog);
+  box-shadow: var(--flyout-shadow);
+  padding: 24px;
+  color: var(--text-color);
+}
 header, footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-h2 { font-size: 1.3rem; }
-p { margin: 12px 0; line-height: 1.5; }
-.file-field { display: grid; gap: 8px; margin: 16px 0; }
-.file-field input { max-width: 100%; }
-.import-table-wrap { overflow-x: auto; margin: 16px 0; }
-.import-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
-.import-table th, .import-table td { padding: 8px; border-bottom: 1px solid var(--surface-300); text-align: left; }
+h2 { font-size: 1.25rem; font-weight: 600; }
+p { margin: 12px 0; line-height: 1.55; color: var(--text-color-secondary); }
+.file-field {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--control-border);
+  background: var(--surface-100);
+}
+.file-field span { font-weight: 500; font-size: 0.88rem; color: var(--text-color); }
+.file-field input { max-width: 100%; font: inherit; }
+.import-table-wrap {
+  overflow-x: auto;
+  margin: 16px 0;
+  border: 1px solid var(--card-border-color);
+  border-radius: var(--radius-md);
+}
+.import-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+.import-table thead th { background: var(--surface-100); color: var(--text-color-secondary); font-weight: 600; font-size: 0.8rem; }
+.import-table th, .import-table td { padding: 10px 12px; border-bottom: 1px solid var(--card-border-color); text-align: left; }
+.import-table tbody tr:last-child td, .import-table tbody tr:last-child th { border-bottom: 0; }
 .import-table td:nth-child(n+3) { font-variant-numeric: tabular-nums; }
 details { margin: 12px 0; }
-summary { cursor: pointer; }
-ul { padding-left: 1.4rem; line-height: 1.55; overflow-wrap: anywhere; }
-footer { justify-content: flex-end; flex-wrap: wrap; margin-top: 16px; }
+summary { cursor: pointer; font-weight: 500; }
+ul { padding-inline-start: 1.4rem; line-height: 1.6; overflow-wrap: anywhere; color: var(--text-color-secondary); }
+footer { justify-content: flex-end; flex-wrap: wrap; margin-top: 18px; }
 </style>
