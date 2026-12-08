@@ -8,5 +8,5 @@ Database and settings are stored in `%LOCALAPPDATA%\WinActivityTracker` by defau
 can be customized via Web UI, registry (`HKCU\Software\WinActivityTracker`), or the
 `WTA_CONFIG_DIR` environment variable.
 
-Storage usage: ~1 MB/Day. Tracks focus changes, window sessions, process sessions, and media playback.
+Storage usage: ~1 MB/Day. (~0.5 MB/day if compress is on) Tracks focus changes, window sessions, process sessions, and media playback.
 
